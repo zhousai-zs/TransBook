@@ -21,6 +21,7 @@ public partial class App : System.Windows.Application
     private OpenAiCompatibleClient? _llmClient;
     private TranslationCacheStore? _cacheStore;
     private TranslationService? _translationService;
+    private OfflineDictionaryService? _offlineDictionary;
     private VocabStore? _vocabStore;
     private CategoryStore? _categoryStore;
     private string? _dataDirectory;
@@ -40,6 +41,17 @@ public partial class App : System.Windows.Application
         LogService.Initialize(_dataDirectory);
         LogService.Info($"TransBook {typeof(App).Assembly.GetName().Version} 启动");
         RegisterGlobalHandlers();
+
+        // 构建/发布后的自检入口：TransBook.exe --check-dict 只验证内置词典是否可用。
+        if (e.Args.Contains("--check-dict", StringComparer.OrdinalIgnoreCase))
+        {
+            var offline = new OfflineDictionaryService();
+            var sample = offline.Lookup("significant");
+            LogService.Info(
+                $"自检：离线词典 {offline.Count} 条；significant={(sample is null ? "未命中" : sample.DirectGloss)}");
+            Shutdown();
+            return;
+        }
 
         _singleInstance = new SingleInstanceService();
         if (!_singleInstance.TryAcquire())
@@ -78,7 +90,9 @@ public partial class App : System.Windows.Application
         _translator = new BaiduTranslateService();
         _dictionary = new DictionaryService();
         _llmClient = new OpenAiCompatibleClient();
-        _translationService = new TranslationService(_dictionary, _translator, _llmClient, _cacheStore!);
+        _offlineDictionary = new OfflineDictionaryService();
+        _translationService = new TranslationService(
+            _dictionary, _translator, _llmClient, _cacheStore!, _offlineDictionary);
         _mainWindow = new MainWindow();
         _mainWindow.InitializeRuntime(_configStore, _translationService, _vocabStore, _categoryStore);
         _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();

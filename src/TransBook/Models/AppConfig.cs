@@ -17,6 +17,9 @@ internal sealed class AppConfig
     public bool AutoStart { get; set; } = true;
     public bool HideOnLostFocus { get; set; } = true;
 
+    /// <summary>单词优先查内置离线词典，不消耗在线额度；未命中再走引擎。</summary>
+    public bool PreferOfflineDictionary { get; set; }
+
     /// <summary>主窗口上次的位置和尺寸；0 表示尚未记录，使用默认居中。</summary>
     public double WindowLeft { get; set; }
     public double WindowTop { get; set; }

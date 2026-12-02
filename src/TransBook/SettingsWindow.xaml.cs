@@ -64,7 +64,17 @@ public partial class SettingsWindow : Window
         HotkeyBox.Text = config.Hotkey;
         AutoStartBox.IsChecked = config.AutoStart;
         HideOnFocusBox.IsChecked = config.HideOnLostFocus;
+        PreferOfflineBox.IsChecked = config.PreferOfflineDictionary;
+        UpdateOfflineInfo();
         RefreshCategories();
+    }
+
+    private void UpdateOfflineInfo()
+    {
+        var count = _translationService.OfflineEntryCount;
+        OfflineInfo.Text = count > 0
+            ? $"内置 {count:N0} 个常用词条（ECDICT，MIT 许可）。断网或在线翻译失败时自动兜底；短语和句子仍需联网。"
+            : "未找到内置词典数据，离线查词不可用。";
     }
 
     /// <summary>把界面上当前填写的值写进指定配置对象（不影响已保存的配置）。</summary>
@@ -81,6 +91,7 @@ public partial class SettingsWindow : Window
         config.DeepSeekModel = DeepSeekModelBox.Text.Trim();
         config.AutoStart = AutoStartBox.IsChecked == true;
         config.HideOnLostFocus = HideOnFocusBox.IsChecked == true;
+        config.PreferOfflineDictionary = PreferOfflineBox.IsChecked == true;
     }
 
     private static void SelectByTag(WpfComboBox comboBox, string? value)

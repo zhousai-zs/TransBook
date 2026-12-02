@@ -42,21 +42,26 @@ internal sealed class TranslationService
     private readonly BaiduTranslateService _baidu;
     private readonly OpenAiCompatibleClient _llm;
     private readonly TranslationCacheStore _cache;
+    private readonly OfflineDictionaryService _offline;
 
     internal TranslationService(
         DictionaryService dictionary,
         BaiduTranslateService baidu,
         OpenAiCompatibleClient llm,
-        TranslationCacheStore cache)
+        TranslationCacheStore cache,
+        OfflineDictionaryService offline)
     {
         _dictionary = dictionary;
         _baidu = baidu;
         _llm = llm;
         _cache = cache;
+        _offline = offline;
     }
 
-    internal static TranslationEngineKind ParseEngine(string? value)
-    {
+    /// <summary>内置离线词典的词条数，供设置页展示。</summary>
+    internal int OfflineEntryCount => _offline.Count;
+
+    internal static TranslationEngineKind ParseEngine(string? value)    {
         return value?.ToLowerInvariant() switch
         {
             "packy" or "packyapi" => TranslationEngineKind.PackyApi,
@@ -83,6 +88,18 @@ internal sealed class TranslationService
             return cached;
         }
 
+        var kind = TextClassifier.Classify(text);
+
+        // 用户选择「优先离线」时，单词直接走内置词典：零延迟、零额度消耗。
+        if (config.PreferOfflineDictionary && kind == TextKind.Word)
+        {
+            var local = _offline.Lookup(text);
+            if (local is not null)
+            {
+                return BuildOfflineResult(local, fellBack: false);
+            }
+        }
+
         TranslationResult result;
         if (engine != TranslationEngineKind.Baidu)
         {
@@ -97,9 +114,43 @@ internal sealed class TranslationService
         if (result.Succeeded)
         {
             _cache.Store(cacheKey, result);
+            return result;
+        }
+
+        // 在线失败（断网、额度用尽、超时）时，用内置词典兜底，至少能给出释义。
+        if (kind == TextKind.Word)
+        {
+            var local = _offline.Lookup(text);
+            if (local is not null)
+            {
+                return BuildOfflineResult(local, fellBack: true);
+            }
         }
 
         return result;
+    }
+
+    private static TranslationResult BuildOfflineResult(WordDetails details, bool fellBack)
+    {
+        var lines = new List<string>();
+        if (details.DirectGloss.Length > 0)
+        {
+            lines.Add(details.DirectGloss);
+        }
+
+        lines.AddRange(details.Groups
+            .Where(group => group.PartOfSpeech.Length > 0)
+            .Select(group =>
+                $"{group.PartOfSpeech} {string.Join("；", group.Senses.Select(sense => sense.DefinitionZh))}"));
+
+        var warning = fellBack
+            ? "在线翻译不可用，已使用内置离线词典"
+            : "来自内置离线词典";
+
+        return TranslationResultExtensions.Success(
+            string.Join(Environment.NewLine, lines),
+            details: details,
+            warning: warning);
     }
 
     private static string BuildCacheKey(TranslationEngineKind engine, AppConfig config, string text)

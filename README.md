@@ -12,6 +12,7 @@ TransBook 是一个 Windows 轻量翻译与生词本工具：选中英文文本�
 - 可切换翻译引擎：百度、PackyAPI（GPT 系）、DeepSeek（deepseek-flash）；设置页可选择引擎、Endpoint 和模型，并拉取模型列表。
 - 大模型引擎下，单词会生成词典式结构化释义（核心义、分性义项、例句、用法提示）；失败自动回退百度。
 - 单词查询自动接入免费词典（dictionaryapi.dev）：音标、发音、按词性分组的英文释义与例句，并通过一次批量翻译给出对应中文，帮助理解真实含义。
+- 内置离线英汉词典：约 5.8 万常用词条（ECDICT，MIT 许可），断网或在线失败时自动兜底；也可设为单词优先离线查询，零延迟、不消耗额度。
 - 释义可在保存前手动修改；短语和句子直接显示大模型译文。
 - 生词本窗口：搜索、按分类筛选、四种排序（最近/字母/次数/最早）、修改单词/释义/分类、删除词条并支持撤销。
 - 单词和短语可保存，句子只翻译、不保存；短语上限放宽到 8 个词。
@@ -84,6 +85,21 @@ PackyAPI 与 DeepSeek 填 Key 后点击“获取模型”拉取可用列表，�
 
 保存成功后显示“已保存 ✓”，窗口保持打开，可按 `Esc` 隐藏；重复保存同词同分类会**用最新释义覆盖旧释义**并增加命中次数，显示“已更新为最新释义 ✓”。
 
+## 离线词典
+
+程序内嵌约 5.8 万个常用英文词条，无需联网也不需要额外文件：
+
+- 默认策略：先在线，失败才用离线（状态栏提示“已使用内置离线词典”）。
+- 设置页“单词优先使用离线词典”开启后，单词查询直接本地命中；离线未收录的词仍会走在线引擎。
+- 离线词典只覆盖单词（不含短语和句子），提供音标和按词性分组的中文释义，没有例句。
+- 词条来源为 [ECDICT](https://github.com/skywind3000/ECDICT)，许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+重新生成词典数据（需要先下载 ECDICT 的 `ecdict.csv`）：
+
+```bash
+python tools/build-dict.py ecdict.csv src/TransBook/Resources/ecdict.bin
+```
+
 ## 数据位置与备份
 
 默认目录：`%APPDATA%\TransBook\`
@@ -131,6 +147,13 @@ dotnet test TransBook.sln -c Release --no-build
 
 CI（GitHub Actions）在每次 push 和 PR 时执行同样的步骤，并以 `-warnaserror` 构建。
 
+发布后可以用自检参数确认内置词典可用（结果写入日志，不弹窗）：
+
+```bash
+TransBook.exe --check-dict
+# 日志应出现：自检：离线词典 57800 条；significant=重要的, 有效的, ...
+```
+
 运行开发版：
 
 ```bash
@@ -164,8 +187,10 @@ src/TransBook/
   Models/       配置、词条和翻译结果
   Services/     翻译、取词、配置（DPAPI 加密）、词库、分类、缓存、CSV/JSON 和原子写入
   Platform/     热键、托盘、单实例和自启动
+  Resources/    图标与内置离线词典（ecdict.bin）
+tools/          构建期脚本（词典编译）
   App.xaml.cs   应用生命周期和组合根
-tests/TransBook.Tests/  xUnit 测试（67 个用例）
+tests/TransBook.Tests/  xUnit 测试（79 个用例）
 .github/workflows/      CI：Release 构建 + 测试
 docs/design.md          设计与实现说明
 docs/user-guide.md      详细使用手册

@@ -70,8 +70,16 @@
                 </StackPanel>
             </Border>
 
-            <TextBlock Text="百度翻译" Style="{StaticResource SectionTitle}" />
+            <TextBlock Text="离线词典" Style="{StaticResource SectionTitle}" />
             <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock x:Name="OfflineInfo" Style="{StaticResource FieldLabel}" Margin="0" TextWrapping="Wrap" />
+                    <CheckBox x:Name="PreferOfflineBox" Margin="0,10,0,0"
+                              Content="单词优先使用离线词典（零延迟、不消耗 API 额度）" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="百度翻译" Style="{StaticResource SectionTitle}" />            <Border Style="{StaticResource Card}">
                 <StackPanel>
                     <TextBlock Text="AppID" Style="{StaticResource FieldLabel}" Margin="0" />
                     <TextBox x:Name="AppIdBox" />

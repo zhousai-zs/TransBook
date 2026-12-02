@@ -108,7 +108,37 @@ POST https://fanyi-api.baidu.com/api/trans/vip/translate
 （`CryptProtectData`，当前用户范围）加密后以 `dpapi:<base64>` 形式落盘，通过 P/Invoke 调用 crypt32，
 不引入额外 NuGet 依赖。读取时没有 `dpapi:` 前缀的值按旧版明文处理，下次保存自动加密，因此可直接升级。
 
-## 10. 测试策略
+## 10. 离线词典
+
+数据由 `tools/build-dict.py` 从 ECDICT 的 `ecdict.csv` 编译，产物 `Resources/ecdict.bin` 以
+EmbeddedResource 内嵌进程序集，单文件发布时仍是一个 exe。
+
+二进制格式（小端）：
+
+```text
+magic   4B   "TBD1"
+version 4B   = 1
+count   4B   词条数
+index   4B   索引偏移，固定 16
+index   (count+1)*4B  每条相对数据区的偏移
+data    逐条：wordLen(1B) | word(ASCII) | phonLen(2B) | phon(UTF-8) | tranLen(2B) | tran(UTF-8)
+```
+
+- 词条按 ASCII 序排列，查询用二分查找，单次约 17 次比较，无需建立哈希表。
+- 首次查询时懒加载整份数据（约 3.8MB），常驻内存；加载失败只写日志，不影响在线翻译。
+- 译文按 `n.` / `v.` / `a.` / `ad.` 等前缀解析成词性分组，`[医]`、`[计]` 这类标注行跳过，
+  第一行释义同时作为核心义（`DirectGloss`）。
+- 只收录单词，短语和句子不在离线范围内。
+
+回退顺序：
+
+```text
+优先离线（可选） → 在线引擎（LLM → 百度） → 离线兜底 → 报错
+```
+
+离线结果不写入翻译缓存，避免联网后仍返回本地简版释义。
+
+## 11. 测试策略
 
 服务层单元测试使用临时目录和伪造 `HttpMessageHandler`，不访问真实百度服务。Win32 热键、OLE 剪贴板、托盘和注册表以手动验收为主。
 
@@ -122,10 +152,11 @@ POST https://fanyi-api.baidu.com/api/trans/vip/translate
 - 验证自启动项的创建、删除和路径修复。
 - 检查发布 exe 可启动，且 Git 中不存在真实凭据或用户数据。
 
-## 11. 已知边界
+## 12. 已知边界
 
 - 特殊剪贴板格式不能保证无损恢复。
 - 百度标准版只返回译文，不提供音标、例句或词性扩展。
 - 自包含 exe 体积较大，未启用程序集裁剪。
 - 当前仅支持英译中，不包含复习和云同步。
+- 离线词典只覆盖单词，短语和句子断网时不可用。
 - DPAPI 密文绑定当前 Windows 用户，换用户或换机后需要重新填写凭据（这是加密的预期代价）。
