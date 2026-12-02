@@ -119,4 +119,17 @@ public class VocabStoreTests : IDisposable
         var entry = Assert.Single(VocabStore.Load(CreatePath()).Entries);
         Assert.Equal("beta", entry.Word);
     }
+
+    [Fact]
+    public void FindWord_IsCaseInsensitiveAndReturnsAllCategories()
+    {
+        var store = VocabStore.Load(CreatePath());
+        store.Save("Encounter", "遇到", "通用词组");
+        store.Save("encounter", "遭遇", "代码开发");
+
+        var matches = store.FindWord("ENCOUNTER");
+
+        Assert.Equal(2, matches.Count);
+        Assert.Equal(2, matches.Select(entry => entry.Category).Distinct().Count());
+    }
 }

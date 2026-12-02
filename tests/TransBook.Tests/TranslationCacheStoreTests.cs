@@ -75,4 +75,19 @@ public class TranslationCacheStoreTests : IDisposable
         Assert.Equal(0, store.Count);
         Assert.False(File.Exists(path));
     }
+
+    [Fact]
+    public void ArchiveAndReset_BacksUpOldFileAndCreatesEmptyCache()
+    {
+        var path = CreatePath();
+        var store = TranslationCacheStore.Load(path);
+        store.Store("key", TranslationResultExtensions.Success("译文"));
+
+        var backup = store.ArchiveAndReset();
+
+        Assert.True(File.Exists(backup));
+        Assert.Contains("cache_bak_", Path.GetFileName(backup));
+        Assert.Equal(0, store.Count);
+        Assert.Equal("[]", File.ReadAllText(path));
+    }
 }

@@ -269,6 +269,14 @@ internal sealed class VocabStore
             string.Equals(entry.Category, category, StringComparison.Ordinal));
     }
 
+    internal IReadOnlyList<VocabEntry> FindWord(string word)
+    {
+        word = word.Trim();
+        return _entries
+            .Where(entry => string.Equals(entry.Word, word, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
     private static string CreateKey(string word, string category)
     {
         return word.ToUpperInvariant() + "\u001F" + category;

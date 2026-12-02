@@ -83,6 +83,7 @@ public partial class App : System.Windows.Application
         _trayIcon = new TrayIconService();
         _trayIcon.OpenRequested += (_, _) => _mainWindow.ShowAndActivate();
         _trayIcon.VocabRequested += (_, _) => ShowVocabManager();
+        _trayIcon.RefreshCacheRequested += (_, _) => RefreshCache();
         _trayIcon.SettingsRequested += (_, _) => ShowSettings();
         _trayIcon.ExitRequested += (_, _) => ExitApplication();
 
@@ -155,8 +156,37 @@ public partial class App : System.Windows.Application
 
         _mainWindow?.HidePopup();
         _vocabWindow = new VocabWindow(_vocabStore, _categoryStore);
-        _vocabWindow.Closed += (_, _) => _vocabWindow = null;
+        _vocabWindow.Closed += (_, _) =>
+        {
+            _vocabWindow = null;
+            _mainWindow?.RefreshVocabBadge();
+        };
         _vocabWindow.Show();
+    }
+
+    private void RefreshCache()
+    {
+        if (_cacheStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var backupPath = _cacheStore.ArchiveAndReset();
+            var message = backupPath.Length > 0
+                ? $"缓存已备份为 {Path.GetFileName(backupPath)}，并重建为空缓存。"
+                : "缓存文件不存在，已新建空缓存。";
+            _trayIcon?.ShowInfo(message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(
+                "刷新缓存失败，请检查数据目录是否被占用。",
+                "TransBook",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
     }
 
     private (bool Succeeded, string Error) TryUpdateHotkey(string hotkey)

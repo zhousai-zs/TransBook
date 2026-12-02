@@ -120,6 +120,34 @@ internal sealed class TranslationCacheStore
         }
     }
 
+    /// <summary>把当前缓存文件重命名为 cache_bak_yyyyMMddHHmmss.json，并新建空缓存。</summary>
+    internal string ArchiveAndReset()
+    {
+        lock (_gate)
+        {
+            _entries.Clear();
+            var directory = Path.GetDirectoryName(_path)!;
+            Directory.CreateDirectory(directory);
+            string? backupPath = null;
+
+            if (File.Exists(_path))
+            {
+                var stamp = DateTime.Now.ToString("yyyyMMddHHmmss");
+                backupPath = Path.Combine(directory, $"cache_bak_{stamp}.json");
+                var suffix = 1;
+                while (File.Exists(backupPath))
+                {
+                    backupPath = Path.Combine(directory, $"cache_bak_{stamp}_{suffix++}.json");
+                }
+
+                File.Move(_path, backupPath);
+            }
+
+            AtomicFileWriter.WriteAllText(_path, "[]");
+            return backupPath ?? string.Empty;
+        }
+    }
+
     internal void Clear()
     {
         lock (_gate)

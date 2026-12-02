@@ -64,6 +64,32 @@ public partial class MainWindow : Window
         _vocabStore = vocabStore;
         _categoryStore = categoryStore;
         RefreshCategories();
+        RefreshVocabBadge();
+    }
+
+    internal void RefreshVocabBadge()
+    {
+        VocabButton.Content = $"生词本 · {_vocabStore?.Entries.Count ?? 0}";
+        UpdateSavedBadge();
+    }
+
+    private void UpdateSavedBadge()
+    {
+        if (_vocabStore is null || !HasSuccessfulQuery || string.IsNullOrWhiteSpace(LastText))
+        {
+            SavedBadge.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var entries = _vocabStore.FindWord(LastText);
+        if (entries.Count == 0)
+        {
+            SavedBadge.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        SavedBadgeText.Text = "已收录 · " + string.Join("、", entries.Select(entry => entry.Category).Distinct());
+        SavedBadge.Visibility = Visibility.Visible;
     }
 
     internal void RefreshCategories()
@@ -143,6 +169,7 @@ public partial class MainWindow : Window
 
     internal void ShowAndActivate()
     {
+        RefreshVocabBadge();
         if (!IsVisible)
         {
             Show();
@@ -209,13 +236,29 @@ public partial class MainWindow : Window
 
             RenderResult(text, result);
             HasSuccessfulQuery = kind != TextKind.Sentence;
+            UpdateSavedBadge();
             SavePanel.Visibility = kind == TextKind.Sentence
                 ? Visibility.Collapsed
                 : Visibility.Visible;
             SaveButton.IsEnabled = kind != TextKind.Sentence;
-            StatusText.Text = kind == TextKind.Sentence
-                ? (result.FromCache ? "来自缓存 · 句子仅翻译，不保存。" : "句子仅翻译，不保存。")
-                : (result.FromCache ? "来自本地缓存" : string.Empty);
+            var statusParts = new List<string>();
+            if (result.FromCache)
+            {
+                statusParts.Add("来自本地缓存");
+            }
+
+            var savedEntries = kind == TextKind.Sentence ? new List<VocabEntry>() : _vocabStore?.FindWord(text).ToList() ?? new List<VocabEntry>();
+            if (savedEntries.Count > 0)
+            {
+                statusParts.Add("生词本已收录：" + string.Join("、", savedEntries.Select(entry => $"{entry.Category}×{entry.Hits}")));
+            }
+
+            if (kind == TextKind.Sentence)
+            {
+                statusParts.Add("句子仅翻译，不保存");
+            }
+
+            StatusText.Text = string.Join(" · ", statusParts);
             if (kind != TextKind.Sentence)
             {
                 SaveButton.Focus();
@@ -238,6 +281,7 @@ public partial class MainWindow : Window
     private void ResetResultArea()
     {
         EmptyHint.Visibility = Visibility.Visible;
+        SavedBadge.Visibility = Visibility.Collapsed;
         WordHeaderPanel.Visibility = Visibility.Collapsed;
         SensesPanel.Children.Clear();
         ResultText.Text = string.Empty;
@@ -367,6 +411,9 @@ public partial class MainWindow : Window
         StatusText.Text = result.Status == VocabSaveStatus.Added
             ? "已保存 ✓ 窗口保持打开，按 Esc 隐藏"
             : "已收录 ✓（命中次数 +1），按 Esc 隐藏";
+        HasSuccessfulQuery = true;
+        UpdateSavedBadge();
+        RefreshVocabBadge();
     }
 
     private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
