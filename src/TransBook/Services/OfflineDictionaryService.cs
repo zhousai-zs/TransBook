@@ -194,6 +194,12 @@ internal sealed class OfflineDictionaryService
             Phonetic = phonetic
         };
 
+        // 早期生成的词典把换行存成了字面量 \n，这里做一次归一化，旧数据也能正确分行。
+        translation = translation
+            .Replace("\\r\\n", "\n", StringComparison.Ordinal)
+            .Replace("\\n", "\n", StringComparison.Ordinal)
+            .Replace("\\r", "\n", StringComparison.Ordinal);
+
         foreach (var rawLine in translation.Split('\n'))
         {
             var line = rawLine.Trim();

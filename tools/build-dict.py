@@ -39,6 +39,8 @@ FREQ_LIMIT = 60000
 def clean_translation(text):
     if not text:
         return ""
+    # ECDICT 的 CSV 用字面量 \n（反斜杠 + n）分隔义项，不是真的换行，先统一成换行。
+    text = text.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\r", "\n")
     lines = []
     for raw in text.split("\n"):
         line = raw.strip()

@@ -190,7 +190,7 @@ src/TransBook/
   Resources/    图标与内置离线词典（ecdict.bin）
 tools/          构建期脚本（词典编译）
   App.xaml.cs   应用生命周期和组合根
-tests/TransBook.Tests/  xUnit 测试（79 个用例）
+tests/TransBook.Tests/  xUnit 测试（81 个用例）
 .github/workflows/      CI：Release 构建 + 测试
 docs/design.md          设计与实现说明
 docs/user-guide.md      详细使用手册

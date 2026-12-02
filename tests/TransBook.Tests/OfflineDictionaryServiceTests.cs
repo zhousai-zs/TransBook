@@ -90,4 +90,34 @@ public class OfflineDictionaryServiceTests
         Assert.Equal("嗯，表示犹豫", details.DirectGloss);
         Assert.Single(details.Groups);
     }
+
+    [Fact]
+    public void BuildWordDetails_TreatsLiteralBackslashNAsLineBreak()
+    {
+        // 早期生成的词典数据把换行存成了字面量 \n，解析层需要兼容。
+        var details = OfflineDictionaryService.BuildWordDetails(
+            "converge", string.Empty, "vi. 聚合, 集中于一点\\nvt. 使集合");
+
+        var group = Assert.Single(details.Groups);
+        Assert.Equal("v.", group.PartOfSpeech);
+        Assert.Equal(2, group.Senses.Count);
+        Assert.Equal("聚合, 集中于一点", group.Senses[0].DefinitionZh);
+        Assert.Equal("使集合", group.Senses[1].DefinitionZh);
+        Assert.DoesNotContain("\\n", details.DirectGloss);
+    }
+
+    [Fact]
+    public void Lookup_Converge_SplitsSensesAndKeepsTextClean()
+    {
+        var details = new OfflineDictionaryService().Lookup("converge");
+
+        Assert.NotNull(details);
+        Assert.DoesNotContain("\\n", details!.DirectGloss);
+        var definitions = details.Groups.SelectMany(group => group.Senses)
+            .Select(sense => sense.DefinitionZh)
+            .ToList();
+        Assert.Contains("聚合, 集中于一点", definitions);
+        Assert.Contains("使集合", definitions);
+        Assert.DoesNotContain(definitions, text => text.Contains("\\n"));
+    }
 }
