@@ -19,41 +19,6 @@
         <SolidColorBrush x:Key="MutedBrush" Color="#8A8F99" />
         <SolidColorBrush x:Key="LineBrush" Color="#E3E6EB" />
 
-        <Style x:Key="SoftTextBox" TargetType="TextBox">
-            <Setter Property="Background" Value="#F7F8FA" />
-            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="Padding" Value="12,8" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
-            <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="10">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          Margin="{TemplateBinding Padding}"
-                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                          Focusable="False"
-                                          HorizontalScrollBarVisibility="Hidden"
-                                          VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-                    <Setter Property="Background" Value="#FFFFFF" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
         <Style x:Key="AccentButton" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource AccentBrush}" />
             <Setter Property="Foreground" Value="White" />
@@ -153,11 +118,24 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox x:Name="QueryInput"
-                         Style="{StaticResource SoftTextBox}"
-                         Height="40"
-                         FontSize="15"
-                         KeyDown="QueryInput_KeyDown" />
+                <Border x:Name="InputBorder"
+                        Background="#F7F8FA"
+                        BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Height="40">
+                    <TextBox x:Name="QueryInput"
+                             Height="38"
+                             Margin="1"
+                             Padding="10,8"
+                             FontSize="15"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             VerticalContentAlignment="Center"
+                             KeyDown="QueryInput_KeyDown"
+                             GotKeyboardFocus="Input_GotKeyboardFocus"
+                             LostKeyboardFocus="Input_LostKeyboardFocus" />
+                </Border>
                 <Button Grid.Column="1"
                         x:Name="QueryButton"
                         Content="翻译"
@@ -172,6 +150,13 @@
             <ScrollViewer Grid.Row="2" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto"
                           Focusable="False" FocusVisualStyle="{x:Null}">
                 <StackPanel>
+                    <TextBlock x:Name="EmptyHint"
+                               Text="输入单词或短语，或选中文本后按 Ctrl+Q"
+                               Margin="0,24,0,0"
+                               FontSize="13"
+                               HorizontalAlignment="Center"
+                               Foreground="{StaticResource MutedBrush}" />
+
                     <StackPanel x:Name="WordHeaderPanel" Orientation="Horizontal" Visibility="Collapsed">
                         <TextBlock x:Name="WordText" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
                         <TextBlock x:Name="PhoneticText" FontSize="15" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="12,0,0,6" />
@@ -196,16 +181,26 @@
                 <TextBlock Text="释义（可手动修改，保存时以这里的内容为准）"
                            FontSize="12"
                            Foreground="{StaticResource MutedBrush}" />
-                <TextBox x:Name="MeaningBox"
-                         Style="{StaticResource SoftTextBox}"
-                         Height="80"
-                         Padding="10,6"
-                         FontSize="13"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         VerticalContentAlignment="Top"
-                         VerticalScrollBarVisibility="Auto"
-                         Margin="0,6,0,0" />
+                <Border x:Name="MeaningBorder"
+                        Height="84"
+                        Margin="0,6,0,0"
+                        Background="#F7F8FA"
+                        BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10">
+                    <TextBox x:Name="MeaningBox"
+                             Margin="1"
+                             Padding="10,8"
+                             FontSize="13"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalContentAlignment="Top"
+                             VerticalScrollBarVisibility="Auto"
+                             GotKeyboardFocus="Input_GotKeyboardFocus"
+                             LostKeyboardFocus="Input_LostKeyboardFocus" />
+                </Border>
             </StackPanel>
 
             <!-- 保存行 -->

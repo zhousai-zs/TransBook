@@ -5,14 +5,13 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using TransBook.Models;
 using TransBook.Platform;
 using TransBook.Services;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 using WpfColor = System.Windows.Media.Color;
+using WpfTextBox = System.Windows.Controls.TextBox;
 
 namespace TransBook;
 
@@ -21,6 +20,7 @@ public partial class MainWindow : Window
     private static readonly SolidColorBrush AccentBrush = new(WpfColor.FromRgb(0x2F, 0x6F, 0xED));
     private static readonly SolidColorBrush TextBrush = new(WpfColor.FromRgb(0x1F, 0x23, 0x29));
     private static readonly SolidColorBrush MutedBrush = new(WpfColor.FromRgb(0x6B, 0x71, 0x7B));
+    private static readonly SolidColorBrush LineBrush = new(WpfColor.FromRgb(0xE3, 0xE6, 0xEB));
     private static readonly SolidColorBrush CardBrush = new(WpfColor.FromRgb(0xF7, 0xF8, 0xFA));
 
     private HotkeyManager? _hotkeyManager;
@@ -229,6 +229,7 @@ public partial class MainWindow : Window
 
     private void ResetResultArea()
     {
+        EmptyHint.Visibility = Visibility.Visible;
         WordHeaderPanel.Visibility = Visibility.Collapsed;
         SensesPanel.Children.Clear();
         ResultText.Text = string.Empty;
@@ -239,6 +240,7 @@ public partial class MainWindow : Window
 
     private void RenderResult(string text, TranslationResult result)
     {
+        EmptyHint.Visibility = Visibility.Collapsed;
         if (result.Details is { } details)
         {
             WordText.Text = details.Word;
@@ -371,8 +373,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void Input_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
+        if (sender is WpfTextBox { Parent: Border border })
+        {
+            border.BorderBrush = AccentBrush;
+        }
+    }
+
+    private void Input_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is WpfTextBox { Parent: Border border })
+        {
+            border.BorderBrush = LineBrush;
+        }
+    }
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)    {
         if (e.ButtonState == MouseButtonState.Pressed)
         {
             DragMove();
