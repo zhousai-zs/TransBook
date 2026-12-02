@@ -410,7 +410,7 @@ public partial class MainWindow : Window
         SaveButton.IsEnabled = false;
         StatusText.Text = result.Status == VocabSaveStatus.Added
             ? "已保存 ✓ 窗口保持打开，按 Esc 隐藏"
-            : "已收录 ✓（命中次数 +1），按 Esc 隐藏";
+            : "已更新为最新释义 ✓（次数 +1），按 Esc 隐藏";
         HasSuccessfulQuery = true;
         UpdateSavedBadge();
         RefreshVocabBadge();

@@ -128,7 +128,7 @@ internal sealed class VocabStore
                 candidate[existingIndex] = new VocabEntry
                 {
                     Word = existing.Word,
-                    Meaning = existing.Meaning,
+                    Meaning = meaning,
                     Category = existing.Category,
                     Created = existing.Created,
                     LastSeen = timestamp,

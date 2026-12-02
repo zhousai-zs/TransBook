@@ -67,7 +67,7 @@ POST https://fanyi-api.baidu.com/api/trans/vip/translate
 保存键为“单词不区分大小写 + 分类”。重复保存时：
 
 - 不新增 JSONL 行；
-- 保留原释义和 `created`；
+- 用本次提交的释义覆盖原释义，保留 `created`；
 - `hits + 1`；
 - 更新 `last_seen`。
 

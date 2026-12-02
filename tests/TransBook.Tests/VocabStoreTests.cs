@@ -34,7 +34,7 @@ public class VocabStoreTests : IDisposable
         var reloaded = VocabStore.Load(path);
         var entry = Assert.Single(reloaded.Entries);
         Assert.Equal(2, entry.Hits);
-        Assert.Equal("示例", entry.Meaning);
+        Assert.Equal("新的释义", entry.Meaning);
     }
 
     [Fact]
