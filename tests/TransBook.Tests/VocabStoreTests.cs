@@ -54,14 +54,14 @@ public class VocabStoreTests : IDisposable
     {
         var store = VocabStore.Load(CreatePath());
 
-        var result = store.Save("one two three four", "译文", "通用词组");
+        var result = store.Save("This is a whole sentence with many extra words in it.", "译文", "通用词组");
 
         Assert.Equal(VocabSaveStatus.Failed, result.Status);
         Assert.Empty(store.Entries);
     }
 
     [Fact]
-    public void Load_CorruptLine_DisablesSavingAndPreservesOriginalFile()
+    public void Load_CorruptLine_BacksUpFileAndKeepsSavingAvailable()
     {
         var path = CreatePath();
         Directory.CreateDirectory(_directory);
@@ -69,11 +69,15 @@ public class VocabStoreTests : IDisposable
         File.WriteAllText(path, content);
 
         var store = VocabStore.Load(path);
-        var result = store.Save("word", "词", "通用词组");
 
-        Assert.True(store.IsReadOnly);
-        Assert.Equal(VocabSaveStatus.Failed, result.Status);
-        Assert.Equal(content, File.ReadAllText(path));
+        Assert.False(store.IsReadOnly);
+        Assert.False(string.IsNullOrWhiteSpace(store.Warning));
+        var backups = Directory.GetFiles(_directory, "vocab.jsonl.corrupt-*.bak");
+        var backup = Assert.Single(backups);
+        Assert.Equal(content, File.ReadAllText(backup));
+
+        var result = store.Save("word", "词", "通用词组");
+        Assert.Equal(VocabSaveStatus.Added, result.Status);
     }
 
     [Fact]
@@ -131,5 +135,53 @@ public class VocabStoreTests : IDisposable
 
         Assert.Equal(2, matches.Count);
         Assert.Equal(2, matches.Select(entry => entry.Category).Distinct().Count());
+    }
+
+    [Fact]
+    public void Delete_ThenRestore_BringsEntryBack()
+    {
+        var store = VocabStore.Load(CreatePath());
+        store.Save("alpha", "A", "通用词组");
+
+        var deleted = store.Delete("alpha", "通用词组");
+        var restored = store.Restore(deleted.Removed!);
+
+        Assert.True(restored.Succeeded);
+        var entry = Assert.Single(store.Entries);
+        Assert.Equal("alpha", entry.Word);
+        Assert.Equal("A", entry.Meaning);
+    }
+
+    [Fact]
+    public void ExportThenImportJson_MergesWithoutDuplicating()
+    {
+        var target = VocabStore.Load(CreatePath());
+        target.Save("alpha", "旧释义", "通用词组");
+
+        // 备份来自更晚的时间点，导入后应保留较新的释义。
+        var sourceDirectory = Path.Combine(_directory, "source");
+        Directory.CreateDirectory(sourceDirectory);
+        var source = VocabStore.Load(Path.Combine(sourceDirectory, "vocab.jsonl"));
+        source.Save("alpha", "A", "通用词组");
+        source.Save("beta", "B", "代码开发");
+        var backupPath = Path.Combine(_directory, "backup.json");
+        source.ExportJson(backupPath);
+
+        var result = target.ImportJson(backupPath, out var categories);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(2, result.Imported);
+        Assert.Equal(2, target.Entries.Count);
+        Assert.Contains("代码开发", categories);
+        Assert.Equal("A", target.FindWord("alpha").Single().Meaning);
+    }
+
+    [Fact]
+    public void Warning_IsNullForCleanFile()
+    {
+        var store = VocabStore.Load(CreatePath());
+        store.Save("alpha", "A", "通用词组");
+
+        Assert.Null(VocabStore.Load(CreatePath()).Warning);
     }
 }

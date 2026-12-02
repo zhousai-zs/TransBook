@@ -29,6 +29,7 @@
         <SolidColorBrush x:Key="TextBrush" Color="#1F2329" />
         <SolidColorBrush x:Key="MutedBrush" Color="#8A8F99" />
         <SolidColorBrush x:Key="LineBrush" Color="#E3E6EB" />
+        <SolidColorBrush x:Key="CardBrush" Color="#F7F8FA" />
 
         <Style x:Key="AccentButton" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource AccentBrush}" />

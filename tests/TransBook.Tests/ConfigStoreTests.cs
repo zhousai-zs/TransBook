@@ -44,4 +44,40 @@ public class ConfigStoreTests : IDisposable
         Assert.Equal("test-id", reloaded.Config.BaiduAppId);
         Assert.Equal("Alt+T", reloaded.Config.Hotkey);
     }
+
+    [Fact]
+    public void Save_EncryptsSecretsOnDiskButLoadsThemBack()
+    {
+        var path = CreatePath();
+        var store = ConfigStore.Load(path);
+        store.Config.BaiduAppKey = "super-secret-key";
+        store.Config.DeepSeekApiKey = "sk-deepseek";
+        store.Save();
+
+        var raw = File.ReadAllText(path);
+        Assert.DoesNotContain("super-secret-key", raw);
+        Assert.DoesNotContain("sk-deepseek", raw);
+        Assert.Contains("dpapi:", raw);
+
+        var reloaded = ConfigStore.Load(path);
+        Assert.Equal("super-secret-key", reloaded.Config.BaiduAppKey);
+        Assert.Equal("sk-deepseek", reloaded.Config.DeepSeekApiKey);
+    }
+
+    [Fact]
+    public void Load_AcceptsLegacyPlaintextAndMigratesOnNextSave()
+    {
+        var path = CreatePath();
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(
+            path,
+            "{\"hotkey\":\"Ctrl+Q\",\"baiduAppKey\":\"legacy-plain\",\"autoStart\":true}");
+
+        var store = ConfigStore.Load(path);
+        Assert.Equal("legacy-plain", store.Config.BaiduAppKey);
+
+        store.Save();
+        Assert.DoesNotContain("legacy-plain", File.ReadAllText(path));
+        Assert.Equal("legacy-plain", ConfigStore.Load(path).Config.BaiduAppKey);
+    }
 }

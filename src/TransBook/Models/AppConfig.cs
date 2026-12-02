@@ -7,7 +7,7 @@ internal sealed class AppConfig
     public string BaiduAppKey { get; set; } = string.Empty;
     public string BaiduApiKey { get; set; } = string.Empty;
     public string TranslationEngine { get; set; } = "baidu";
-    public string PackyEndpoint { get; set; } = "https://slb-v1.api.fan";
+    public string PackyEndpoint { get; set; } = Endpoints.PackyDefault;
     public string PackyApiKey { get; set; } = string.Empty;
     public string PackyModel { get; set; } = "gpt-6.1-terra";
     public string DeepSeekApiKey { get; set; } = string.Empty;
@@ -16,4 +16,16 @@ internal sealed class AppConfig
     public string LastSelectedCategory { get; set; } = "通用词组";
     public bool AutoStart { get; set; } = true;
     public bool HideOnLostFocus { get; set; } = true;
+
+    /// <summary>主窗口上次的位置和尺寸；0 表示尚未记录，使用默认居中。</summary>
+    public double WindowLeft { get; set; }
+    public double WindowTop { get; set; }
+    public double WindowWidth { get; set; }
+    public double WindowHeight { get; set; }
+
+    /// <summary>复制一份配置，供“测试连接”等场景在不影响已保存配置的前提下试跑。</summary>
+    internal AppConfig Clone()
+    {
+        return (AppConfig)MemberwiseClone();
+    }
 }

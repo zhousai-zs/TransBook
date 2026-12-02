@@ -10,18 +10,17 @@ using TransBook.Models;
 using TransBook.Platform;
 using TransBook.Services;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
-using WpfColor = System.Windows.Media.Color;
 using WpfTextBox = System.Windows.Controls.TextBox;
 
 namespace TransBook;
 
 public partial class MainWindow : Window
 {
-    private static readonly SolidColorBrush AccentBrush = new(WpfColor.FromRgb(0x2F, 0x6F, 0xED));
-    private static readonly SolidColorBrush TextBrush = new(WpfColor.FromRgb(0x1F, 0x23, 0x29));
-    private static readonly SolidColorBrush MutedBrush = new(WpfColor.FromRgb(0x6B, 0x71, 0x7B));
-    private static readonly SolidColorBrush LineBrush = new(WpfColor.FromRgb(0xE3, 0xE6, 0xEB));
-    private static readonly SolidColorBrush CardBrush = new(WpfColor.FromRgb(0xF7, 0xF8, 0xFA));
+    private readonly System.Windows.Media.Brush _accentBrush;
+    private readonly System.Windows.Media.Brush _textBrush;
+    private readonly System.Windows.Media.Brush _mutedBrush;
+    private readonly System.Windows.Media.Brush _lineBrush;
+    private readonly System.Windows.Media.Brush _cardBrush;
 
     private HotkeyManager? _hotkeyManager;
     private HwndSource? _windowSource;
@@ -37,6 +36,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // 颜色只以 XAML 资源为准，避免代码与样式各写一份后慢慢漂移。
+        _accentBrush = (System.Windows.Media.Brush)FindResource("AccentBrush");
+        _textBrush = (System.Windows.Media.Brush)FindResource("TextBrush");
+        _mutedBrush = (System.Windows.Media.Brush)FindResource("MutedBrush");
+        _lineBrush = (System.Windows.Media.Brush)FindResource("LineBrush");
+        _cardBrush = (System.Windows.Media.Brush)FindResource("CardBrush");
     }
 
     internal bool AllowClose { get; set; }
@@ -63,8 +69,76 @@ public partial class MainWindow : Window
         _translator = translator;
         _vocabStore = vocabStore;
         _categoryStore = categoryStore;
+        RestoreWindowBounds();
         RefreshCategories();
         RefreshVocabBadge();
+
+        if (vocabStore.Warning is { Length: > 0 } warning)
+        {
+            StatusText.Text = warning;
+        }
+    }
+
+    /// <summary>恢复上次的位置和尺寸；超出当前屏幕范围时回退到居中，避免窗口出现在已拔掉的显示器上。</summary>
+    private void RestoreWindowBounds()
+    {
+        var config = _configStore?.Config;
+        if (config is null ||
+            config.WindowWidth < MinWidth ||
+            config.WindowHeight < MinHeight)
+        {
+            return;
+        }
+
+        var left = config.WindowLeft;
+        var top = config.WindowTop;
+        var width = config.WindowWidth;
+        var height = config.WindowHeight;
+
+        var visible = left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth
+                      && left + width > SystemParameters.VirtualScreenLeft
+                      && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight
+                      && top + height > SystemParameters.VirtualScreenTop;
+        if (!visible)
+        {
+            return;
+        }
+
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = left;
+        Top = top;
+        Width = width;
+        Height = height;
+    }
+
+    private void SaveWindowBounds()
+    {
+        var config = _configStore?.Config;
+        if (config is null || WindowState != WindowState.Normal || !IsVisible)
+        {
+            return;
+        }
+
+        if (Math.Abs(config.WindowLeft - Left) < 0.5 &&
+            Math.Abs(config.WindowTop - Top) < 0.5 &&
+            Math.Abs(config.WindowWidth - Width) < 0.5 &&
+            Math.Abs(config.WindowHeight - Height) < 0.5)
+        {
+            return;
+        }
+
+        config.WindowLeft = Left;
+        config.WindowTop = Top;
+        config.WindowWidth = Width;
+        config.WindowHeight = Height;
+        try
+        {
+            _configStore!.Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 位置保存失败不影响使用。
+        }
     }
 
     internal void RefreshVocabBadge()
@@ -144,7 +218,11 @@ public partial class MainWindow : Window
             if (!capture.HasSelection)
             {
                 // 没有选中内容时只唤醒窗口，保留上一次的输入、译文和释义。
-                if (string.IsNullOrWhiteSpace(QueryInput.Text) && !HasSuccessfulQuery)
+                if (capture.SkipReason.Length > 0)
+                {
+                    StatusText.Text = capture.SkipReason;
+                }
+                else if (string.IsNullOrWhiteSpace(QueryInput.Text) && !HasSuccessfulQuery)
                 {
                     StatusText.Text = "未检测到选中文本，请输入要翻译的内容。";
                 }
@@ -182,6 +260,7 @@ public partial class MainWindow : Window
 
     internal void HidePopup()
     {
+        SaveWindowBounds();
         _player?.Stop();
         CancelCurrentQuery();
         SetBusy(false);
@@ -207,11 +286,20 @@ public partial class MainWindow : Window
 
         CancelCurrentQuery();
         SavePanel.Visibility = Visibility.Collapsed;
+        var kind = TextClassifier.Classify(text);
+        if (kind == TextKind.Unsupported)
+        {
+            ResetResultArea();
+            HasSuccessfulQuery = false;
+            LastText = text;
+            StatusText.Text = "目前只支持英文内容，选中中文、日文等文本时不会翻译。";
+            return;
+        }
+
         SaveButton.IsEnabled = true;
         using var queryCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _currentQueryCts = queryCts;
         var version = _queryVersion;
-        var kind = TextClassifier.Classify(text);
         HasSuccessfulQuery = false;
         LastText = text;
         LastAudioUrl = null;
@@ -235,31 +323,35 @@ public partial class MainWindow : Window
             }
 
             RenderResult(text, result);
-            HasSuccessfulQuery = kind != TextKind.Sentence;
+            var canSave = kind is TextKind.Word or TextKind.Phrase;
+            HasSuccessfulQuery = canSave;
             UpdateSavedBadge();
-            SavePanel.Visibility = kind == TextKind.Sentence
-                ? Visibility.Collapsed
-                : Visibility.Visible;
-            SaveButton.IsEnabled = kind != TextKind.Sentence;
+            SavePanel.Visibility = canSave ? Visibility.Visible : Visibility.Collapsed;
+            SaveButton.IsEnabled = canSave;
             var statusParts = new List<string>();
+            if (result.Warning.Length > 0)
+            {
+                statusParts.Add(result.Warning);
+            }
+
             if (result.FromCache)
             {
                 statusParts.Add("来自本地缓存");
             }
 
-            var savedEntries = kind == TextKind.Sentence ? new List<VocabEntry>() : _vocabStore?.FindWord(text).ToList() ?? new List<VocabEntry>();
+            var savedEntries = canSave ? _vocabStore?.FindWord(text).ToList() ?? new List<VocabEntry>() : new List<VocabEntry>();
             if (savedEntries.Count > 0)
             {
                 statusParts.Add("生词本已收录：" + string.Join("、", savedEntries.Select(entry => $"{entry.Category}×{entry.Hits}")));
             }
 
-            if (kind == TextKind.Sentence)
+            if (!canSave)
             {
                 statusParts.Add("句子仅翻译，不保存");
             }
 
             StatusText.Text = string.Join(" · ", statusParts);
-            if (kind != TextKind.Sentence)
+            if (canSave)
             {
                 SaveButton.Focus();
             }
@@ -303,17 +395,17 @@ public partial class MainWindow : Window
             WordHeaderPanel.Visibility = Visibility.Visible;
             if (details.DirectGloss.Length > 0)
             {
-                SensesPanel.Children.Add(CreateText(details.DirectGloss, 21, AccentBrush, FontWeights.SemiBold, new Thickness(0, 4, 0, 2)));
+                SensesPanel.Children.Add(CreateText(details.DirectGloss, 21, _accentBrush, FontWeights.SemiBold, new Thickness(0, 4, 0, 2)));
             }
 
             if (details.Usage.Length > 0)
             {
-                SensesPanel.Children.Add(CreateText($"用法：{details.Usage}", 12.5, MutedBrush, FontWeights.Normal, new Thickness(0, 2, 0, 8)));
+                SensesPanel.Children.Add(CreateText($"用法：{details.Usage}", 12.5, _mutedBrush, FontWeights.Normal, new Thickness(0, 2, 0, 8)));
             }
 
             foreach (var group in details.Groups)
             {
-                SensesPanel.Children.Add(CreateText(group.PartOfSpeech, 12, AccentBrush, FontWeights.SemiBold, new Thickness(0, 10, 0, 4)));
+                SensesPanel.Children.Add(CreateText(group.PartOfSpeech, 12, _accentBrush, FontWeights.SemiBold, new Thickness(0, 10, 0, 4)));
                 foreach (var sense in group.Senses)
                 {
                     SensesPanel.Children.Add(CreateSenseCard(sense));
@@ -330,7 +422,7 @@ public partial class MainWindow : Window
         MeaningPanel.Visibility = Visibility.Visible;
     }
 
-    private static TextBlock CreateText(
+    private TextBlock CreateText(
         string text,
         double fontSize,
         System.Windows.Media.Brush foreground,
@@ -348,23 +440,23 @@ public partial class MainWindow : Window
         };
     }
 
-    private static UIElement CreateSenseCard(Sense sense)
+    private UIElement CreateSenseCard(Sense sense)
     {
         var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-        panel.Children.Add(CreateText(sense.DefinitionZh, 15, TextBrush, FontWeights.SemiBold, new Thickness(0, 0, 0, 2)));
-        panel.Children.Add(CreateText(sense.DefinitionEn, 12.5, MutedBrush, FontWeights.Normal, new Thickness(0, 0, 0, 0)));
+        panel.Children.Add(CreateText(sense.DefinitionZh, 15, _textBrush, FontWeights.SemiBold, new Thickness(0, 0, 0, 2)));
+        panel.Children.Add(CreateText(sense.DefinitionEn, 12.5, _mutedBrush, FontWeights.Normal, new Thickness(0, 0, 0, 0)));
         if (sense.ExampleEn.Length > 0)
         {
-            panel.Children.Add(CreateText($"{sense.ExampleEn}", 12.5, MutedBrush, FontWeights.Normal, new Thickness(0, 6, 0, 0)));
+            panel.Children.Add(CreateText($"{sense.ExampleEn}", 12.5, _mutedBrush, FontWeights.Normal, new Thickness(0, 6, 0, 0)));
             if (sense.ExampleZh.Length > 0)
             {
-                panel.Children.Add(CreateText(sense.ExampleZh, 12.5, MutedBrush, FontWeights.Normal, new Thickness(0, 1, 0, 0)));
+                panel.Children.Add(CreateText(sense.ExampleZh, 12.5, _mutedBrush, FontWeights.Normal, new Thickness(0, 1, 0, 0)));
             }
         }
 
         return new Border
         {
-            Background = CardBrush,
+            Background = _cardBrush,
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(12, 10, 12, 10),
             Margin = new Thickness(0, 0, 0, 8),
@@ -407,7 +499,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        SaveButton.IsEnabled = false;
+        // 保存后不禁用按钮：用户可以继续修改释义或换分类再保存一次（会覆盖释义并累加次数）。
         StatusText.Text = result.Status == VocabSaveStatus.Added
             ? "已保存 ✓ 窗口保持打开，按 Esc 隐藏"
             : "已更新为最新释义 ✓（次数 +1），按 Esc 隐藏";
@@ -438,7 +530,7 @@ public partial class MainWindow : Window
     {
         if (sender is WpfTextBox { Parent: Border border })
         {
-            border.BorderBrush = AccentBrush;
+            border.BorderBrush = _accentBrush;
         }
     }
 
@@ -446,7 +538,7 @@ public partial class MainWindow : Window
     {
         if (sender is WpfTextBox { Parent: Border border })
         {
-            border.BorderBrush = LineBrush;
+            border.BorderBrush = _lineBrush;
         }
     }
 
@@ -553,6 +645,7 @@ public partial class MainWindow : Window
         var hideOnLostFocus = _configStore?.Config.HideOnLostFocus ?? true;
         if (IsVisible && !AllowClose && hideOnLostFocus)
         {
+            SaveWindowBounds();
             _player?.Stop();
             CancelCurrentQuery();
             SetBusy(false);

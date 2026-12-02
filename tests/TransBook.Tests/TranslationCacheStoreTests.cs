@@ -45,6 +45,7 @@ public class TranslationCacheStoreTests : IDisposable
             });
 
         store.Store("deepseek|deepseek-flash|encountered", result);
+        store.Flush();
         var reloaded = TranslationCacheStore.Load(path).TryGet("deepseek|deepseek-flash|encountered");
 
         Assert.NotNull(reloaded);

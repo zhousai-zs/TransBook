@@ -70,6 +70,11 @@ internal sealed class TranslationService
         AppConfig config,
         CancellationToken cancellationToken)
     {
+        if (TextClassifier.Classify(text) == TextKind.Unsupported)
+        {
+            return TranslationResultExtensions.Failure("目前只支持英文内容，请选中英文后再试。");
+        }
+
         var engine = ParseEngine(config.TranslationEngine);
         var cacheKey = BuildCacheKey(engine, config, text);
         var cached = _cache.TryGet(cacheKey);
@@ -118,7 +123,7 @@ internal sealed class TranslationService
         CancellationToken cancellationToken)
     {
         var provider = engine == TranslationEngineKind.PackyApi ? LlmProvider.PackyApi : LlmProvider.DeepSeek;
-        var baseUrl = engine == TranslationEngineKind.PackyApi ? config.PackyEndpoint : "https://api.deepseek.com";
+        var baseUrl = engine == TranslationEngineKind.PackyApi ? config.PackyEndpoint : Endpoints.DeepSeekDefault;
         var model = engine == TranslationEngineKind.PackyApi ? config.PackyModel : config.DeepSeekModel;
         var apiKey = engine == TranslationEngineKind.PackyApi ? config.PackyApiKey : config.DeepSeekApiKey;
         var kind = TextClassifier.Classify(text);
@@ -350,12 +355,40 @@ internal sealed class TranslationService
             lines[i].Assign(translation.Parts[i]);
         }
 
-        var summaryLines = new List<string> { details.DirectGloss };
+        var warning = string.Empty;
+        if (translation.Parts.Count < lines.Count)
+        {
+            // 百度偶尔会把多行合并返回。此处丢弃没拿到译文的义项，而不是显示空卡片。
+            DropUntranslatedSenses(details);
+            warning = $"译文仅返回 {translation.Parts.Count}/{lines.Count} 行，已省略缺失的义项。";
+        }
+
+        var summaryLines = new List<string>();
+        if (details.DirectGloss.Length > 0)
+        {
+            summaryLines.Add(details.DirectGloss);
+        }
+
         summaryLines.AddRange(details.Groups
             .Select(group => $"{Abbreviate(group.PartOfSpeech)} {string.Join("；", group.Senses.Select(sense => sense.DefinitionZh))}")
             .Where(line => line.Trim().Length > 4));
 
-        return TranslationResultExtensions.Success(string.Join(Environment.NewLine, summaryLines), translation.Parts, details);
+        return TranslationResultExtensions.Success(
+            string.Join(Environment.NewLine, summaryLines),
+            translation.Parts,
+            details,
+            warning: warning);
+    }
+
+    /// <summary>移除没有拿到中文译文的义项和空词性分组。</summary>
+    private static void DropUntranslatedSenses(WordDetails details)
+    {
+        foreach (var group in details.Groups)
+        {
+            group.Senses.RemoveAll(sense => sense.DefinitionZh.Trim().Length == 0);
+        }
+
+        details.Groups.RemoveAll(group => group.Senses.Count == 0);
     }
 
     private static string StripPrefix(string text, int number, string abbreviation)

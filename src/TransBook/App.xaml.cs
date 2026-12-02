@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using TransBook.Platform;
 using TransBook.Services;
 using MessageBox = System.Windows.MessageBox;
@@ -26,11 +27,19 @@ public partial class App : System.Windows.Application
     private SettingsWindow? _settingsWindow;
     private VocabWindow? _vocabWindow;
     private bool _isExiting;
+    private bool _crashReported;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        _dataDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "TransBook");
+        LogService.Initialize(_dataDirectory);
+        LogService.Info($"TransBook {typeof(App).Assembly.GetName().Version} 启动");
+        RegisterGlobalHandlers();
 
         _singleInstance = new SingleInstanceService();
         if (!_singleInstance.TryAcquire())
@@ -39,26 +48,31 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        _singleInstance.ActivationRequested += (_, _) =>
+            Dispatcher.BeginInvoke(() => _mainWindow?.ShowAndActivate(), DispatcherPriority.Normal);
+
         try
         {
-            var dataDirectory = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "TransBook");
-            _dataDirectory = dataDirectory;
-            _configStore = ConfigStore.Load(Path.Combine(dataDirectory, "config.json"));
-            _vocabStore = VocabStore.Load(Path.Combine(dataDirectory, "vocab.jsonl"));
-            _categoryStore = CategoryStore.Load(Path.Combine(dataDirectory, "categories.json"));
-            _cacheStore = TranslationCacheStore.Load(Path.Combine(dataDirectory, "cache.json"));
+            _configStore = ConfigStore.Load(Path.Combine(_dataDirectory, "config.json"));
+            _vocabStore = VocabStore.Load(Path.Combine(_dataDirectory, "vocab.jsonl"));
+            _categoryStore = CategoryStore.Load(Path.Combine(_dataDirectory, "categories.json"));
+            _cacheStore = TranslationCacheStore.Load(Path.Combine(_dataDirectory, "cache.json"));
         }
         catch (Exception ex)
         {
+            LogService.Error("读取本地配置失败", ex);
             MessageBox.Show(
-                $"无法读取本地配置。\n{ex.Message}",
+                $"无法读取本地配置。\n{ex.Message}\n\n日志：{LogService.DirectoryPath}",
                 "TransBook 配置错误",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown();
             return;
+        }
+
+        if (_vocabStore.Warning is { Length: > 0 } vocabWarning)
+        {
+            LogService.Info(vocabWarning);
         }
 
         _translator = new BaiduTranslateService();
@@ -73,6 +87,7 @@ public partial class App : System.Windows.Application
 
         if (!_mainWindow.InitializeHotkey(_configStore.Config.Hotkey, out var hotkeyError))
         {
+            LogService.Error($"热键注册失败：{hotkeyError}");
             MessageBox.Show(
                 hotkeyError,
                 "TransBook 热键",
@@ -93,11 +108,56 @@ public partial class App : System.Windows.Application
             {
                 AutoStartService.SetEnabled(true);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                LogService.Error("开机启动设置失败", ex);
                 // 开机启动失败不阻止翻译和生词记录，用户可在设置页重试。
             }
         }
+    }
+
+    /// <summary>兜住所有未处理异常：写日志、提示一次，避免托盘图标无声消失。</summary>
+    private void RegisterGlobalHandlers()
+    {
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogService.Error("UI 线程未处理异常", args.Exception);
+            args.Handled = true;
+            ReportCrash(args.Exception);
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception exception)
+            {
+                LogService.Error("后台线程未处理异常", exception);
+            }
+            else
+            {
+                LogService.Error($"后台线程未处理异常：{args.ExceptionObject}");
+            }
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            LogService.Error("未观察的任务异常", args.Exception);
+            args.SetObserved();
+        };
+    }
+
+    private void ReportCrash(Exception exception)
+    {
+        if (_crashReported)
+        {
+            return;
+        }
+
+        _crashReported = true;
+        MessageBox.Show(
+            $"发生了一个未预期的错误，应用会继续运行。\n\n{exception.Message}\n\n详细日志：{LogService.DirectoryPath}",
+            "TransBook",
+            MessageBoxButton.OK,
+            MessageBoxImage.Warning);
     }
 
     private async Task ToggleMainWindowAsync()
@@ -124,7 +184,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (_configStore is null || _categoryStore is null || _vocabStore is null || _llmClient is null)
+        if (_configStore is null || _categoryStore is null || _vocabStore is null || _llmClient is null || _translationService is null)
         {
             return;
         }
@@ -135,9 +195,14 @@ public partial class App : System.Windows.Application
             _categoryStore,
             _vocabStore,
             _llmClient,
+            _translationService,
             TryUpdateHotkey,
             () => _mainWindow?.RefreshCategories());
-        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Closed += (_, _) =>
+        {
+            _settingsWindow = null;
+            _mainWindow?.RefreshVocabBadge();
+        };
         _settingsWindow.Show();
     }
 
@@ -181,6 +246,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            LogService.Error("刷新缓存失败", ex);
             MessageBox.Show(
                 "刷新缓存失败，请检查数据目录是否被占用。",
                 "TransBook",
@@ -217,6 +283,8 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        LogService.Info("退出");
+        _cacheStore?.Dispose();
         _translator?.Dispose();
         _dictionary?.Dispose();
         _llmClient?.Dispose();

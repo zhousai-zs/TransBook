@@ -6,7 +6,7 @@ namespace TransBook.Services;
 
 internal sealed class DictionaryService : IDisposable
 {
-    private const string Endpoint = "https://api.dictionaryapi.dev/api/v2/entries/en/";
+    private const string Endpoint = Endpoints.DictionaryDefault;
     private readonly HttpClient _client = new() { Timeout = TimeSpan.FromSeconds(6) };
 
     internal async Task<WordDetails?> LookupAsync(string word, CancellationToken cancellationToken)

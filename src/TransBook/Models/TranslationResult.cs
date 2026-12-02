@@ -7,7 +7,8 @@ internal sealed record TranslationResult(
     IReadOnlyList<string> Parts,
     string ErrorCode,
     WordDetails? Details,
-    bool FromCache = false);
+    bool FromCache = false,
+    string Warning = "");
 
 internal static class TranslationResultExtensions
 {
@@ -15,8 +16,9 @@ internal static class TranslationResultExtensions
         string text,
         IReadOnlyList<string>? parts = null,
         WordDetails? details = null,
-        bool fromCache = false)
-        => new(true, text, string.Empty, parts ?? new[] { text }, string.Empty, details, fromCache);
+        bool fromCache = false,
+        string warning = "")
+        => new(true, text, string.Empty, parts ?? new[] { text }, string.Empty, details, fromCache, warning);
 
     internal static TranslationResult Failure(string message, string errorCode = "")
         => new(false, string.Empty, message, Array.Empty<string>(), errorCode, null);

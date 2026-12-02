@@ -111,6 +111,28 @@ internal sealed class CategoryStore
         return SaveCategories(_categories.Where(item => item != category).ToArray());
     }
 
+    /// <summary>导入备份后，把备份里出现但本地没有的分类补进来（不会删除任何分类）。</summary>
+    internal void EnsureCategories(IEnumerable<string> categories)
+    {
+        if (IsReadOnly)
+        {
+            return;
+        }
+
+        var missing = categories
+            .Select(item => item.Trim())
+            .Where(item => item.Length > 0 &&
+                           !_categories.Contains(item, StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        SaveCategories(_categories.Concat(missing).ToArray());
+    }
+
     private (bool Succeeded, string Message) SaveCategories(string[] categories)
     {
         try
