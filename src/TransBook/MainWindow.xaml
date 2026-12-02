@@ -2,38 +2,52 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TransBook"
-        Width="520"
-        Height="300"
+        Width="560"
+        Height="390"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False"
         Topmost="True"
         Background="#F7F8FA">
-    <Grid Margin="28">
-        <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="TransBook"
-                       FontSize="30"
-                       FontWeight="SemiBold"
-                       Foreground="#202124" />
-            <TextBlock Text="快速翻译与本地生词本"
-                       Margin="0,10,0,28"
-                       FontSize="15"
-                       Foreground="#60646C" />
-            <Border Background="White"
-                    CornerRadius="8"
-                    Padding="18">
-                <StackPanel>
-                    <TextBlock Text="M1 已就绪" FontSize="16" Foreground="#202124" />
-                    <TextBlock Text="Ctrl+Q：唤起或隐藏窗口"
-                               Margin="0,12,0,0"
-                               Foreground="#60646C" />
-                    <TextBlock Text="Esc / 失焦：隐藏窗口"
-                               Margin="0,6,0,0"
-                               Foreground="#60646C" />
-                    <TextBlock Text="托盘退出：结束后台进程"
-                               Margin="0,6,0,0"
-                               Foreground="#60646C" />
-                </StackPanel>
-            </Border>
-        </StackPanel>
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right"
+                    x:Name="QueryButton"
+                    Content="翻译"
+                    Width="68"
+                    Height="34"
+                    Click="QueryButton_Click" />
+            <TextBox x:Name="QueryInput"
+                     Height="34"
+                     Padding="10,5"
+                     FontSize="15"
+                     VerticalContentAlignment="Center"
+                     KeyDown="QueryInput_KeyDown" />
+        </DockPanel>
+
+        <Border Grid.Row="1"
+                Background="White"
+                CornerRadius="8"
+                Padding="18">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBlock x:Name="ResultText"
+                           FontSize="17"
+                           LineHeight="28"
+                           TextWrapping="Wrap"
+                           Foreground="#202124" />
+            </ScrollViewer>
+        </Border>
+
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <TextBlock x:Name="StatusText"
+                       FontSize="13"
+                       Foreground="#60646C"
+                       TextWrapping="Wrap" />
+        </Grid>
     </Grid>
 </Window>

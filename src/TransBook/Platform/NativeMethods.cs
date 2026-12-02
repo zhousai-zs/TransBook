@@ -15,4 +15,23 @@ internal static class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    internal static extern uint GetClipboardSequenceNumber();
+
+    [DllImport("user32.dll")]
+    internal static extern void keybd_event(byte virtualKey, byte scanCode, uint flags, UIntPtr extraInfo);
+
+    [DllImport("ole32.dll")]
+    internal static extern int OleGetClipboard(out System.Runtime.InteropServices.ComTypes.IDataObject dataObject);
+
+    [DllImport("ole32.dll")]
+    internal static extern int OleSetClipboard(System.Runtime.InteropServices.ComTypes.IDataObject dataObject);
+
+    internal const uint KeyeventfKeyup = 0x0002;
+    internal const byte VkControl = 0x11;
+    internal const byte VkC = 0x43;
 }

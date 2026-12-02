@@ -1,0 +1,187 @@
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using TransBook.Models;
+
+namespace TransBook.Services;
+
+internal sealed class BaiduTranslateService : IDisposable
+{
+    private const string Endpoint = "https://fanyi-api.baidu.com/api/trans/vip/translate";
+    private static readonly TimeSpan MinRequestInterval = TimeSpan.FromMilliseconds(1050);
+    private readonly HttpClient _client;
+    private readonly SemaphoreSlim _requestLock = new(1, 1);
+    private DateTime _lastRequestStartedUtc = DateTime.MinValue;
+    private bool _isDisposed;
+
+    internal BaiduTranslateService()
+        : this(new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }))
+    {
+    }
+
+    internal BaiduTranslateService(HttpClient client)
+    {
+        _client = client;
+        _client.Timeout = Timeout.InfiniteTimeSpan;
+    }
+
+    internal static string CreateSign(string appId, string text, string salt, string appKey)
+    {
+        var source = appId + text + salt + appKey;
+        var hash = MD5.HashData(Encoding.UTF8.GetBytes(source));
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    internal async Task<TranslationResult> TranslateAsync(
+        string text,
+        string appId,
+        string appKey,
+        CancellationToken cancellationToken)
+    {
+        text = text.Trim();
+        if (text.Length == 0)
+        {
+            return TranslationResultExtensions.Failure("请输入需要翻译的内容。");
+        }
+
+        if (string.IsNullOrWhiteSpace(appId) || string.IsNullOrWhiteSpace(appKey))
+        {
+            return TranslationResultExtensions.Failure("尚未配置百度翻译 AppID 和 AppKey，请前往设置。");
+        }
+
+        var entered = false;
+        try
+        {
+            await _requestLock.WaitAsync(cancellationToken);
+            entered = true;
+
+            var remaining = MinRequestInterval - (DateTime.UtcNow - _lastRequestStartedUtc);
+            if (remaining > TimeSpan.Zero)
+            {
+                await Task.Delay(remaining, cancellationToken);
+            }
+
+            var salt = Guid.NewGuid().ToString("N");
+            var sign = CreateSign(appId, text, salt, appKey);
+            using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["q"] = text,
+                ["from"] = "en",
+                ["to"] = "zh",
+                ["appid"] = appId,
+                ["salt"] = salt,
+                ["sign"] = sign
+            });
+
+            _lastRequestStartedUtc = DateTime.UtcNow;
+            using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutSource.CancelAfter(TimeSpan.FromSeconds(8));
+
+            using var response = await _client.PostAsync(
+                Endpoint,
+                content,
+                timeoutSource.Token);
+            var responseText = await response.Content.ReadAsStringAsync(timeoutSource.Token);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return TranslationResultExtensions.Failure(
+                    $"翻译服务暂时不可用（HTTP {(int)response.StatusCode}）。");
+            }
+
+            return ParseResponse(responseText);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return TranslationResultExtensions.Failure("已取消查询。");
+        }
+        catch (OperationCanceledException)
+        {
+            return TranslationResultExtensions.Failure("翻译请求超时，请稍后重试。");
+        }
+        catch (HttpRequestException)
+        {
+            return TranslationResultExtensions.Failure("网络连接失败，请检查网络后重试。");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            return TranslationResultExtensions.Failure("翻译服务返回了无法识别的结果。");
+        }
+        finally
+        {
+            if (entered)
+            {
+                _requestLock.Release();
+            }
+        }
+    }
+
+    internal static TranslationResult ParseResponse(string responseText)
+    {
+        using var document = JsonDocument.Parse(responseText);
+        var root = document.RootElement;
+
+        var errorCode = GetString(root, "error_code");
+        if (!string.IsNullOrWhiteSpace(errorCode))
+        {
+            var message = errorCode switch
+            {
+                "52001" or "52002" => "翻译服务暂时不可用，请稍后重试。",
+                "52003" or "54001" => "百度翻译凭据或签名无效，请检查 AppID 和 AppKey。",
+                "54003" => "查询过于频繁，请稍后再试。",
+                "58001" => "翻译服务不支持当前语言方向。",
+                "58002" => "百度翻译服务当前已关闭。",
+                _ => $"翻译失败（百度错误码 {errorCode}）。"
+            };
+            return TranslationResultExtensions.Failure(message);
+        }
+
+        if (!root.TryGetProperty("trans_result", out var items) || items.ValueKind != JsonValueKind.Array)
+        {
+            return TranslationResultExtensions.Failure("翻译结果为空，请稍后重试。");
+        }
+
+        var translated = new List<string>();
+        foreach (var item in items.EnumerateArray())
+        {
+            var dst = GetString(item, "dst");
+            if (!string.IsNullOrWhiteSpace(dst))
+            {
+                translated.Add(dst.Trim());
+            }
+        }
+
+        return translated.Count == 0
+            ? TranslationResultExtensions.Failure("翻译结果为空，请稍后重试。")
+            : TranslationResultExtensions.Success(string.Join(Environment.NewLine, translated));
+    }
+
+    private static string GetString(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var value))
+        {
+            return string.Empty;
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString() ?? string.Empty,
+            JsonValueKind.Number => value.GetRawText(),
+            _ => string.Empty
+        };
+    }
+
+    public void Dispose()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        _isDisposed = true;
+        _client.Dispose();
+        _requestLock.Dispose();
+    }
+}

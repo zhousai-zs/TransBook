@@ -1,6 +1,8 @@
-﻿using System.Windows;
+﻿using System.IO;
+using System.Windows;
 using System.Windows.Interop;
 using TransBook.Platform;
+using TransBook.Services;
 using MessageBox = System.Windows.MessageBox;
 using MessageBoxButton = System.Windows.MessageBoxButton;
 using MessageBoxImage = System.Windows.MessageBoxImage;
@@ -12,6 +14,8 @@ public partial class App : System.Windows.Application
     private SingleInstanceService? _singleInstance;
     private TrayIconService? _trayIcon;
     private MainWindow? _mainWindow;
+    private ConfigStore? _configStore;
+    private BaiduTranslateService? _translator;
     private bool _isExiting;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -26,8 +30,28 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        try
+        {
+            var dataDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "TransBook");
+            _configStore = ConfigStore.Load(Path.Combine(dataDirectory, "config.json"));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"无法读取本地配置。\n{ex.Message}",
+                "TransBook 配置错误",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown();
+            return;
+        }
+
+        _translator = new BaiduTranslateService();
         _mainWindow = new MainWindow();
-        _mainWindow.ToggleRequested += (_, _) => ToggleMainWindow();
+        _mainWindow.InitializeRuntime(_configStore, _translator);
+        _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();
         new WindowInteropHelper(_mainWindow).EnsureHandle();
 
         if (!_mainWindow.InitializeHotkey(out var hotkeyError))
@@ -40,12 +64,12 @@ public partial class App : System.Windows.Application
         }
 
         _trayIcon = new TrayIconService();
-        _trayIcon.OpenRequested += (_, _) => ShowMainWindow();
+        _trayIcon.OpenRequested += (_, _) => _mainWindow.ShowAndActivate();
         _trayIcon.SettingsRequested += (_, _) => ShowSettingsPlaceholder();
         _trayIcon.ExitRequested += (_, _) => ExitApplication();
     }
 
-    private void ToggleMainWindow()
+    private async Task ToggleMainWindowAsync()
     {
         if (_mainWindow is null)
         {
@@ -54,27 +78,11 @@ public partial class App : System.Windows.Application
 
         if (_mainWindow.IsVisible)
         {
-            _mainWindow.Hide();
+            _mainWindow.HidePopup();
             return;
         }
 
-        ShowMainWindow();
-    }
-
-    private void ShowMainWindow()
-    {
-        if (_mainWindow is null)
-        {
-            return;
-        }
-
-        if (!_mainWindow.IsVisible)
-        {
-            _mainWindow.Show();
-        }
-
-        _mainWindow.WindowState = WindowState.Normal;
-        _mainWindow.Activate();
+        await _mainWindow.ShowAndCaptureAsync();
     }
 
     private static void ShowSettingsPlaceholder()
@@ -107,6 +115,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _translator?.Dispose();
         _trayIcon?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
