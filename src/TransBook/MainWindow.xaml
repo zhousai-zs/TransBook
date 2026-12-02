@@ -160,9 +160,9 @@
                     <StackPanel x:Name="WordHeaderPanel" Orientation="Horizontal" Visibility="Collapsed">
                         <TextBlock x:Name="WordText" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
                         <TextBlock x:Name="PhoneticText" FontSize="15" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="12,0,0,6" />
-                        <Button x:Name="SpeakButton" Content="🔊" Style="{StaticResource LinkButton}" FontSize="15"
+                        <Button x:Name="SpeakButton" Content="🔊 读音" Style="{StaticResource LinkButton}" FontSize="13"
                                 VerticalAlignment="Bottom" Margin="4,0,0,2" Click="SpeakButton_Click"
-                                Visibility="Collapsed" ToolTip="播放发音" />
+                                Visibility="Collapsed" ToolTip="播放词典音频或系统朗读" />
                     </StackPanel>
 
                     <StackPanel x:Name="SensesPanel" Margin="0,8,0,0" />

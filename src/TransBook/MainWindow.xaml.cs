@@ -51,6 +51,8 @@ public partial class MainWindow : Window
 
     internal string? LastAudioUrl { get; private set; }
 
+    internal string LastSpokenText { get; private set; } = string.Empty;
+
     internal void InitializeRuntime(
         ConfigStore configStore,
         TranslationService translator,
@@ -249,8 +251,9 @@ public partial class MainWindow : Window
         {
             WordText.Text = details.Word;
             PhoneticText.Text = details.Phonetic;
+            LastSpokenText = details.Word;
             LastAudioUrl = details.AudioUrl.Length > 0 ? details.AudioUrl : null;
-            SpeakButton.Visibility = LastAudioUrl is null ? Visibility.Collapsed : Visibility.Visible;
+            SpeakButton.Visibility = Visibility.Visible;
             WordHeaderPanel.Visibility = Visibility.Visible;
             if (details.DirectGloss.Length > 0)
             {
@@ -417,22 +420,44 @@ public partial class MainWindow : Window
 
     private void SpeakButton_Click(object sender, RoutedEventArgs e)
     {
-        if (LastAudioUrl is null)
+        if (string.IsNullOrWhiteSpace(LastSpokenText))
         {
             return;
         }
 
-        try
+        if (LastAudioUrl is not null)
         {
-            _player ??= new MediaPlayer();
-            _player.Stop();
-            _player.Open(new Uri(LastAudioUrl));
-            _player.Play();
+            try
+            {
+                _player ??= CreatePlayer();
+                _player.Stop();
+                _player.Open(new Uri(LastAudioUrl));
+                _player.Play();
+                return;
+            }
+            catch (Exception ex) when (ex is UriFormatException or System.IO.IOException)
+            {
+                // 词典音频不可用时退回系统朗读。
+            }
         }
-        catch (Exception ex) when (ex is UriFormatException or System.IO.IOException)
+
+        if (!PronunciationService.TrySpeak(LastSpokenText))
         {
-            StatusText.Text = "发音音频暂时无法播放。";
+            StatusText.Text = "系统朗读不可用，请检查 Windows 语音组件。";
         }
+    }
+
+    private MediaPlayer CreatePlayer()
+    {
+        var player = new MediaPlayer();
+        player.MediaFailed += (_, _) =>
+        {
+            if (!PronunciationService.TrySpeak(LastSpokenText))
+            {
+                StatusText.Text = "发音播放失败，系统朗读也不可用。";
+            }
+        };
+        return player;
     }
 
     private IntPtr WindowMessageHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
