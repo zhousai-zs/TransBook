@@ -34,6 +34,7 @@ public partial class SettingsWindow : Window
 
         AppIdBox.Text = configStore.Config.BaiduAppId;
         AppKeyBox.Password = configStore.Config.BaiduAppKey;
+        ApiKeyBox.Password = configStore.Config.BaiduApiKey;
         HotkeyBox.Text = configStore.Config.Hotkey;
         AutoStartBox.IsChecked = configStore.Config.AutoStart;
         HideOnFocusBox.IsChecked = configStore.Config.HideOnLostFocus;
@@ -124,6 +125,7 @@ public partial class SettingsWindow : Window
         _configStore.Config.Hotkey = hotkey;
         _configStore.Config.BaiduAppId = AppIdBox.Text.Trim();
         _configStore.Config.BaiduAppKey = AppKeyBox.Password.Trim();
+        _configStore.Config.BaiduApiKey = ApiKeyBox.Password.Trim();
         _configStore.Config.AutoStart = AutoStartBox.IsChecked == true;
         _configStore.Config.HideOnLostFocus = HideOnFocusBox.IsChecked == true;
 

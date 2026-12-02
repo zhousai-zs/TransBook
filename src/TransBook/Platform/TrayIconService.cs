@@ -12,6 +12,7 @@ internal sealed class TrayIconService : IDisposable
     {
         _menu = new ContextMenuStrip();
         _menu.Items.Add("打开", null, (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty));
+        _menu.Items.Add("生词本", null, (_, _) => VocabRequested?.Invoke(this, EventArgs.Empty));
         _menu.Items.Add("设置", null, (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty));
         _menu.Items.Add("退出", null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
 
@@ -26,6 +27,7 @@ internal sealed class TrayIconService : IDisposable
     }
 
     internal event EventHandler? OpenRequested;
+    internal event EventHandler? VocabRequested;
     internal event EventHandler? SettingsRequested;
     internal event EventHandler? ExitRequested;
 

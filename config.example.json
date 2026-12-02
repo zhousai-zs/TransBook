@@ -2,6 +2,7 @@
   "hotkey": "Ctrl+Q",
   "baiduAppId": "",
   "baiduAppKey": "",
+  "baiduApiKey": "",
   "defaultCategory": "通用词组",
   "lastSelectedCategory": "通用词组",
   "autoStart": true,

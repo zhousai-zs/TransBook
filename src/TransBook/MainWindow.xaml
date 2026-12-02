@@ -2,72 +2,212 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TransBook"
-        Width="560"
-        Height="390"
+        Width="640"
+        Height="600"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="False"
         Topmost="True"
-        Background="#F7F8FA">
-    <Grid Margin="24">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Microsoft YaHei UI, Segoe UI"
+        UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <SolidColorBrush x:Key="AccentBrush" Color="#2F6FED" />
+        <SolidColorBrush x:Key="TextBrush" Color="#1F2329" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#8A8F99" />
+        <SolidColorBrush x:Key="LineBrush" Color="#E3E6EB" />
 
-        <DockPanel Grid.Row="0" Margin="0,0,0,14">
-            <Button DockPanel.Dock="Right"
-                    x:Name="QueryButton"
-                    Content="翻译"
-                    Width="68"
-                    Height="34"
-                    Click="QueryButton_Click" />
-            <TextBox x:Name="QueryInput"
-                     Height="34"
-                     Padding="10,5"
-                     FontSize="15"
-                     VerticalContentAlignment="Center"
-                     KeyDown="QueryInput_KeyDown" />
-        </DockPanel>
+        <Style x:Key="SoftTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#F7F8FA" />
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="10">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    <Setter Property="Background" Value="#FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
 
-        <Border Grid.Row="1"
-                Background="White"
-                CornerRadius="8"
-                Padding="18">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <TextBlock x:Name="ResultText"
-                           FontSize="17"
-                           LineHeight="28"
-                           TextWrapping="Wrap"
-                           Foreground="#202124" />
+        <Style x:Key="AccentButton" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="10">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#245BD1" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Background" Value="#B9C6E8" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="LinkButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#F2F4F7" />
+                    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+    </Window.Resources>
+
+    <Border x:Name="RootBorder"
+            Margin="18"
+            Background="#FFFFFF"
+            CornerRadius="16"
+            BorderBrush="#E6E8EC"
+            BorderThickness="1">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.22" />
+        </Border.Effect>
+
+        <Grid Margin="22,16,22,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- 标题栏（可拖动） -->
+            <Grid Grid.Row="0"
+                  Margin="0,0,0,12"
+                  Background="Transparent"
+                  MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="10" Height="10" Fill="{StaticResource AccentBrush}" Margin="0,0,8,0" />
+                    <TextBlock Text="TransBook" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Text="查词 · 生词本" Margin="10,0,0,0" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="生词本" Style="{StaticResource LinkButton}" Click="VocabButton_Click" />
+                    <Button Content="✕" Style="{StaticResource LinkButton}" Click="CloseButton_Click" ToolTip="隐藏 (Esc)" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 输入 -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="QueryInput"
+                         Style="{StaticResource SoftTextBox}"
+                         Height="40"
+                         FontSize="15"
+                         KeyDown="QueryInput_KeyDown" />
+                <Button Grid.Column="1"
+                        x:Name="QueryButton"
+                        Content="翻译"
+                        Style="{StaticResource AccentButton}"
+                        Width="72"
+                        Height="40"
+                        Margin="10,0,0,0"
+                        Click="QueryButton_Click" />
+            </Grid>
+
+            <!-- 结果区 -->
+            <ScrollViewer Grid.Row="2" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <StackPanel x:Name="WordHeaderPanel" Orientation="Horizontal" Visibility="Collapsed">
+                        <TextBlock x:Name="WordText" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="PhoneticText" FontSize="15" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Bottom" Margin="12,0,0,6" />
+                        <Button x:Name="SpeakButton" Content="🔊" Style="{StaticResource LinkButton}" FontSize="15"
+                                VerticalAlignment="Bottom" Margin="4,0,0,2" Click="SpeakButton_Click"
+                                Visibility="Collapsed" ToolTip="播放发音" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="SensesPanel" Margin="0,8,0,0" />
+
+                    <TextBlock x:Name="ResultText"
+                               FontSize="17"
+                               LineHeight="28"
+                               TextWrapping="Wrap"
+                               Foreground="{StaticResource TextBrush}"
+                               Visibility="Collapsed" />
+
+                    <StackPanel x:Name="MeaningPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                        <TextBlock Text="释义（可手动修改，保存时以这里的内容为准）"
+                                   FontSize="12"
+                                   Foreground="{StaticResource MutedBrush}" />
+                        <TextBox x:Name="MeaningBox"
+                                 Style="{StaticResource SoftTextBox}"
+                                 MinHeight="72"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 VerticalContentAlignment="Top"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Margin="0,6,0,0" />
+                    </StackPanel>
+                </StackPanel>
             </ScrollViewer>
-        </Border>
 
-        <DockPanel x:Name="SavePanel"
-                   Grid.Row="2"
-                   Margin="0,12,0,0"
-                   Visibility="Collapsed">
-            <Button DockPanel.Dock="Right"
-                    x:Name="SaveButton"
-                    Content="保存生词"
-                    Width="88"
-                    Height="32"
-                    Click="SaveButton_Click" />
-            <TextBlock Text="分类"
-                       Margin="0,0,10,0"
-                       VerticalAlignment="Center"
-                       Foreground="#60646C" />
-            <ComboBox x:Name="CategoryBox"
-                      Height="32"
-                      SelectionChanged="CategoryBox_SelectionChanged" />
-        </DockPanel>
+            <!-- 保存行 -->
+            <Grid x:Name="SavePanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed">
+                <TextBlock Text="分类" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                <ComboBox x:Name="CategoryBox" Width="170" HorizontalAlignment="Left" Margin="40,0,0,0"
+                          SelectionChanged="CategoryBox_SelectionChanged" />
+                <Button x:Name="SaveButton" Content="保存生词" Style="{StaticResource AccentButton}"
+                        Width="116" Height="38" HorizontalAlignment="Right" Click="SaveButton_Click" />
+            </Grid>
 
-        <Grid Grid.Row="3" Margin="0,12,0,0">
-            <TextBlock x:Name="StatusText"
-                       FontSize="13"
-                       Foreground="#60646C"
-                       TextWrapping="Wrap" />
+            <TextBlock Grid.Row="4" x:Name="StatusText" Margin="0,10,0,0" FontSize="12"
+                       Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
         </Grid>
-    </Grid>
+    </Border>
 </Window>

@@ -152,15 +152,7 @@ internal sealed class VocabStore
                 status = VocabSaveStatus.Added;
             }
 
-            var content = string.Join(
-                Environment.NewLine,
-                candidate.Select(entry => JsonSerializer.Serialize(entry, JsonOptions)));
-            if (content.Length > 0)
-            {
-                content += Environment.NewLine;
-            }
-
-            AtomicFileWriter.WriteAllText(_path, content);
+            Persist(candidate);
 
             _entries = candidate;
             RebuildIndex();
@@ -170,6 +162,105 @@ internal sealed class VocabStore
         {
             return (VocabSaveStatus.Failed, "生词保存失败，原词库文件未被覆盖，请检查文件是否被占用。");
         }
+    }
+
+    /// <summary>修改已有词条（原词 + 原分类定位），可同时改词、释义和分类。</summary>
+    internal (bool Succeeded, string Message) Update(
+        string originalWord,
+        string originalCategory,
+        string newWord,
+        string newMeaning,
+        string newCategory)
+    {
+        if (IsReadOnly)
+        {
+            return (false, LoadError!);
+        }
+
+        newWord = newWord.Trim();
+        newMeaning = newMeaning.Trim();
+        newCategory = newCategory.Trim();
+        if (!TextClassifier.CanSave(newWord) || newMeaning.Length == 0 || newCategory.Length == 0)
+        {
+            return (false, "单词、释义和分类不能为空，且只能是单词或短语。");
+        }
+
+        var originalKey = CreateKey(originalWord, originalCategory);
+        if (!_index.TryGetValue(originalKey, out var index))
+        {
+            return (false, "未找到要修改的词条。");
+        }
+
+        var newKey = CreateKey(newWord, newCategory);
+        if (!string.Equals(newKey, originalKey, StringComparison.Ordinal) && _index.ContainsKey(newKey))
+        {
+            return (false, "修改后会与同分类下的已有词条重复。");
+        }
+
+        try
+        {
+            var candidate = new List<VocabEntry>(_entries);
+            var existing = candidate[index];
+            candidate[index] = new VocabEntry
+            {
+                Word = newWord,
+                Meaning = newMeaning,
+                Category = newCategory,
+                Created = existing.Created,
+                LastSeen = existing.LastSeen,
+                Hits = existing.Hits,
+                Type = TextClassifier.Classify(newWord) == TextKind.Word ? "word" : "phrase"
+            };
+            Persist(candidate);
+            _entries = candidate;
+            RebuildIndex();
+            return (true, "已修改 ✓");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (false, "修改失败，原词库文件未被覆盖。");
+        }
+    }
+
+    internal (bool Succeeded, string Message) Delete(string word, string category)
+    {
+        if (IsReadOnly)
+        {
+            return (false, LoadError!);
+        }
+
+        var key = CreateKey(word, category);
+        if (!_index.TryGetValue(key, out var index))
+        {
+            return (false, "未找到要删除的词条。");
+        }
+
+        try
+        {
+            var candidate = new List<VocabEntry>(_entries);
+            candidate.RemoveAt(index);
+            Persist(candidate);
+            _entries = candidate;
+            RebuildIndex();
+            return (true, "已删除 ✓");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (false, "删除失败，原词库文件未被覆盖。");
+        }
+    }
+
+    private void Persist(List<VocabEntry> entries)
+    {
+        var content = string.Join(
+            Environment.NewLine,
+            entries.Select(entry => JsonSerializer.Serialize(entry, JsonOptions)));
+        if (content.Length > 0)
+        {
+            content += Environment.NewLine;
+        }
+
+        AtomicFileWriter.WriteAllText(_path, content);
     }
 
     internal bool IsCategoryUsed(string category)

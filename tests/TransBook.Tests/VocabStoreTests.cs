@@ -75,4 +75,48 @@ public class VocabStoreTests : IDisposable
         Assert.Equal(VocabSaveStatus.Failed, result.Status);
         Assert.Equal(content, File.ReadAllText(path));
     }
+
+    [Fact]
+    public void Update_ChangesWordMeaningAndCategoryAtomically()
+    {
+        var path = CreatePath();
+        var store = VocabStore.Load(path);
+        store.Save("refactor", "重构", "通用词组");
+
+        var result = store.Update("refactor", "通用词组", "refactor", "重构代码", "代码开发");
+
+        Assert.True(result.Succeeded);
+        var reloaded = VocabStore.Load(path);
+        var entry = Assert.Single(reloaded.Entries);
+        Assert.Equal("重构代码", entry.Meaning);
+        Assert.Equal("代码开发", entry.Category);
+        Assert.Equal(1, entry.Hits);
+    }
+
+    [Fact]
+    public void Update_RejectsCollisionWithExistingEntry()
+    {
+        var store = VocabStore.Load(CreatePath());
+        store.Save("alpha", "A", "通用词组");
+        store.Save("beta", "B", "通用词组");
+
+        var result = store.Update("beta", "通用词组", "ALPHA", "C", "通用词组");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(2, store.Entries.Count);
+    }
+
+    [Fact]
+    public void Delete_RemovesOnlyTargetEntry()
+    {
+        var store = VocabStore.Load(CreatePath());
+        store.Save("alpha", "A", "通用词组");
+        store.Save("beta", "B", "通用词组");
+
+        var result = store.Delete("alpha", "通用词组");
+
+        Assert.True(result.Succeeded);
+        var entry = Assert.Single(VocabStore.Load(CreatePath()).Entries);
+        Assert.Equal("beta", entry.Word);
+    }
 }

@@ -5,14 +5,18 @@
         Width="560"
         Height="620"
         WindowStartupLocation="CenterScreen"
-        Background="#F7F8FA">
+        Background="#F7F8FA"
+        FontFamily="Microsoft YaHei UI, Segoe UI">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="28">
-            <TextBlock Text="翻译设置" FontSize="20" FontWeight="SemiBold" />
+            <TextBlock Text="翻译设置" FontSize="20" FontWeight="SemiBold" Foreground="#1F2329" />
             <TextBlock Text="百度翻译开放平台 AppID" Margin="0,18,0,6" Foreground="#60646C" />
             <TextBox x:Name="AppIdBox" Height="34" Padding="8,4" VerticalContentAlignment="Center" />
-            <TextBlock Text="百度翻译开放平台 AppKey" Margin="0,12,0,6" Foreground="#60646C" />
+            <TextBlock Text="百度翻译开放平台 密钥（AppKey，通用翻译备用通道）" Margin="0,12,0,6" Foreground="#60646C" />
             <PasswordBox x:Name="AppKeyBox" Height="34" Padding="8,4" VerticalContentAlignment="Center" />
+            <TextBlock Text="大模型文本翻译 API Key（推荐：词典释义模式使用，填入“API Key 管理”中的 Key）"
+                       Margin="0,12,0,6" Foreground="#60646C" TextWrapping="Wrap" />
+            <PasswordBox x:Name="ApiKeyBox" Height="34" Padding="8,4" VerticalContentAlignment="Center" />
 
             <TextBlock Text="快捷键与启动" FontSize="20" FontWeight="SemiBold" Margin="0,26,0,0" />
             <TextBlock Text="全局热键（例如 Ctrl+Q）" Margin="0,16,0,6" Foreground="#60646C" />

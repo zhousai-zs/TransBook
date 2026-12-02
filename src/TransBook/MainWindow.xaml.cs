@@ -1,25 +1,36 @@
 ﻿using System.ComponentModel;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using TransBook.Models;
 using TransBook.Platform;
 using TransBook.Services;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
+using WpfColor = System.Windows.Media.Color;
 
 namespace TransBook;
 
 public partial class MainWindow : Window
 {
+    private static readonly SolidColorBrush AccentBrush = new(WpfColor.FromRgb(0x2F, 0x6F, 0xED));
+    private static readonly SolidColorBrush TextBrush = new(WpfColor.FromRgb(0x1F, 0x23, 0x29));
+    private static readonly SolidColorBrush MutedBrush = new(WpfColor.FromRgb(0x6B, 0x71, 0x7B));
+    private static readonly SolidColorBrush CardBrush = new(WpfColor.FromRgb(0xF7, 0xF8, 0xFA));
+
     private HotkeyManager? _hotkeyManager;
     private HwndSource? _windowSource;
     private ConfigStore? _configStore;
-    private BaiduTranslateService? _translator;
+    private TranslationService? _translator;
     private VocabStore? _vocabStore;
     private CategoryStore? _categoryStore;
     private DispatcherTimer? _autoCloseTimer;
+    private MediaPlayer? _player;
     private CancellationTokenSource? _currentQueryCts;
     private int _queryVersion;
     private bool _captureInProgress;
@@ -33,17 +44,17 @@ public partial class MainWindow : Window
 
     internal event EventHandler? ToggleRequested;
 
-    internal TextKind LastTextKind { get; private set; }
+    internal event EventHandler? VocabManagerRequested;
 
     internal string LastText { get; private set; } = string.Empty;
 
-    internal string LastMeaning { get; private set; } = string.Empty;
-
     internal bool HasSuccessfulQuery { get; private set; }
+
+    internal string? LastAudioUrl { get; private set; }
 
     internal void InitializeRuntime(
         ConfigStore configStore,
-        BaiduTranslateService translator,
+        TranslationService translator,
         VocabStore vocabStore,
         CategoryStore categoryStore)
     {
@@ -141,6 +152,7 @@ public partial class MainWindow : Window
     internal void HidePopup()
     {
         _autoCloseTimer?.Stop();
+        _player?.Stop();
         CancelCurrentQuery();
         SetBusy(false);
         if (IsVisible)
@@ -173,19 +185,14 @@ public partial class MainWindow : Window
         var kind = TextClassifier.Classify(text);
         HasSuccessfulQuery = false;
         LastText = text;
-        LastMeaning = string.Empty;
-        LastTextKind = kind;
-        ResultText.Text = string.Empty;
+        LastAudioUrl = null;
+        ResetResultArea();
         StatusText.Text = "查询中…";
         SetBusy(true);
 
         try
         {
-            var result = await _translator.TranslateAsync(
-                text,
-                _configStore.Config.BaiduAppId,
-                _configStore.Config.BaiduAppKey,
-                queryCts.Token);
+            var result = await _translator.TranslateAsync(text, _configStore.Config, queryCts.Token);
 
             if (version != _queryVersion)
             {
@@ -198,21 +205,16 @@ public partial class MainWindow : Window
                 return;
             }
 
-            ResultText.Text = result.Text;
-            LastMeaning = result.Text;
-            HasSuccessfulQuery = true;
-            StatusText.Text = string.Empty;
+            RenderResult(text, result);
+            HasSuccessfulQuery = kind != TextKind.Sentence;
             SavePanel.Visibility = kind == TextKind.Sentence
                 ? Visibility.Collapsed
                 : Visibility.Visible;
             SaveButton.IsEnabled = kind != TextKind.Sentence;
+            StatusText.Text = kind == TextKind.Sentence ? "句子仅翻译，不保存。" : string.Empty;
             if (kind != TextKind.Sentence)
             {
                 SaveButton.Focus();
-            }
-            if (kind == TextKind.Sentence)
-            {
-                StatusText.Text = "句子仅翻译，不保存。";
             }
         }
         finally
@@ -227,6 +229,91 @@ public partial class MainWindow : Window
                 SetBusy(false);
             }
         }
+    }
+
+    private void ResetResultArea()
+    {
+        WordHeaderPanel.Visibility = Visibility.Collapsed;
+        SensesPanel.Children.Clear();
+        ResultText.Text = string.Empty;
+        ResultText.Visibility = Visibility.Collapsed;
+        MeaningPanel.Visibility = Visibility.Collapsed;
+        MeaningBox.Text = string.Empty;
+    }
+
+    private void RenderResult(string text, TranslationResult result)
+    {
+        if (result.Details is { } details)
+        {
+            WordText.Text = details.Word;
+            PhoneticText.Text = details.Phonetic;
+            LastAudioUrl = details.AudioUrl.Length > 0 ? details.AudioUrl : null;
+            SpeakButton.Visibility = LastAudioUrl is null ? Visibility.Collapsed : Visibility.Visible;
+            WordHeaderPanel.Visibility = Visibility.Visible;
+            if (details.DirectGloss.Length > 0)
+            {
+                SensesPanel.Children.Add(CreateText(details.DirectGloss, 21, AccentBrush, FontWeights.SemiBold, new Thickness(0, 4, 0, 2)));
+            }
+
+            foreach (var group in details.Groups)
+            {
+                SensesPanel.Children.Add(CreateText(group.PartOfSpeech, 12, AccentBrush, FontWeights.SemiBold, new Thickness(0, 10, 0, 4)));
+                foreach (var sense in group.Senses)
+                {
+                    SensesPanel.Children.Add(CreateSenseCard(sense));
+                }
+            }
+        }
+        else
+        {
+            ResultText.Text = result.Text;
+            ResultText.Visibility = Visibility.Visible;
+        }
+
+        MeaningBox.Text = result.Text;
+        MeaningPanel.Visibility = Visibility.Visible;
+    }
+
+    private static TextBlock CreateText(
+        string text,
+        double fontSize,
+        System.Windows.Media.Brush foreground,
+        FontWeight weight,
+        Thickness margin)
+    {
+        return new TextBlock
+        {
+            Text = text,
+            FontSize = fontSize,
+            Foreground = foreground,
+            FontWeight = weight,
+            Margin = margin,
+            TextWrapping = TextWrapping.Wrap
+        };
+    }
+
+    private static UIElement CreateSenseCard(Sense sense)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+        panel.Children.Add(CreateText(sense.DefinitionZh, 15, TextBrush, FontWeights.SemiBold, new Thickness(0, 0, 0, 2)));
+        panel.Children.Add(CreateText(sense.DefinitionEn, 12.5, MutedBrush, FontWeights.Normal, new Thickness(0, 0, 0, 0)));
+        if (sense.ExampleEn.Length > 0)
+        {
+            panel.Children.Add(CreateText($"{sense.ExampleEn}", 12.5, MutedBrush, FontWeights.Normal, new Thickness(0, 6, 0, 0)));
+            if (sense.ExampleZh.Length > 0)
+            {
+                panel.Children.Add(CreateText(sense.ExampleZh, 12.5, MutedBrush, FontWeights.Normal, new Thickness(0, 1, 0, 0)));
+            }
+        }
+
+        return new Border
+        {
+            Background = CardBrush,
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(12, 10, 12, 10),
+            Margin = new Thickness(0, 0, 0, 8),
+            Child = panel
+        };
     }
 
     private void CancelCurrentQuery()
@@ -255,7 +342,7 @@ public partial class MainWindow : Window
 
         var result = _vocabStore.Save(
             LastText,
-            LastMeaning,
+            MeaningBox.Text,
             CategoryBox.SelectedItem?.ToString() ?? CategoryStore.DefaultCategory);
         StatusText.Text = result.Message;
 
@@ -265,10 +352,7 @@ public partial class MainWindow : Window
         }
 
         SaveButton.IsEnabled = false;
-        _autoCloseTimer ??= new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(500)
-        };
+        _autoCloseTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
         _autoCloseTimer.Tick -= AutoCloseTimer_Tick;
         _autoCloseTimer.Tick += AutoCloseTimer_Tick;
         _autoCloseTimer.Stop();
@@ -281,9 +365,7 @@ public partial class MainWindow : Window
         HidePopup();
     }
 
-    private void CategoryBox_SelectionChanged(
-        object sender,
-        System.Windows.Controls.SelectionChangedEventArgs e)
+    private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_configStore is null || CategoryBox.SelectedItem is null)
         {
@@ -301,12 +383,45 @@ public partial class MainWindow : Window
         }
     }
 
-    private IntPtr WindowMessageHook(
-        IntPtr hwnd,
-        int message,
-        IntPtr wParam,
-        IntPtr lParam,
-        ref bool handled)
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == MouseButtonState.Pressed)
+        {
+            DragMove();
+        }
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        HidePopup();
+    }
+
+    private void VocabButton_Click(object sender, RoutedEventArgs e)
+    {
+        VocabManagerRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SpeakButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (LastAudioUrl is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _player ??= new MediaPlayer();
+            _player.Stop();
+            _player.Open(new Uri(LastAudioUrl));
+            _player.Play();
+        }
+        catch (Exception ex) when (ex is UriFormatException or System.IO.IOException)
+        {
+            StatusText.Text = "发音音频暂时无法播放。";
+        }
+    }
+
+    private IntPtr WindowMessageHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (message == NativeMethods.WmHotkey)
         {
@@ -340,6 +455,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control && HasSuccessfulQuery && SavePanel.Visibility == Visibility.Visible)
+        {
+            SaveCurrentWord();
+            e.Handled = true;
+            return;
+        }
+
         base.OnKeyDown(e);
     }
 
@@ -351,6 +473,7 @@ public partial class MainWindow : Window
         if (IsVisible && !AllowClose && hideOnLostFocus)
         {
             _autoCloseTimer?.Stop();
+            _player?.Stop();
             CancelCurrentQuery();
             SetBusy(false);
             Hide();
@@ -372,6 +495,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _autoCloseTimer?.Stop();
+        _player?.Close();
         CancelCurrentQuery();
         _hotkeyManager?.Dispose();
         _windowSource?.RemoveHook(WindowMessageHook);

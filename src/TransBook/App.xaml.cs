@@ -15,11 +15,14 @@ public partial class App : System.Windows.Application
     private TrayIconService? _trayIcon;
     private MainWindow? _mainWindow;
     private ConfigStore? _configStore;
+    private DictionaryService? _dictionary;
     private BaiduTranslateService? _translator;
+    private TranslationService? _translationService;
     private VocabStore? _vocabStore;
     private CategoryStore? _categoryStore;
     private string? _dataDirectory;
     private SettingsWindow? _settingsWindow;
+    private VocabWindow? _vocabWindow;
     private bool _isExiting;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -56,9 +59,12 @@ public partial class App : System.Windows.Application
         }
 
         _translator = new BaiduTranslateService();
+        _dictionary = new DictionaryService();
+        _translationService = new TranslationService(_dictionary, _translator);
         _mainWindow = new MainWindow();
-        _mainWindow.InitializeRuntime(_configStore, _translator, _vocabStore, _categoryStore);
+        _mainWindow.InitializeRuntime(_configStore, _translationService, _vocabStore, _categoryStore);
         _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();
+        _mainWindow.VocabManagerRequested += (_, _) => ShowVocabManager();
         new WindowInteropHelper(_mainWindow).EnsureHandle();
 
         if (!_mainWindow.InitializeHotkey(_configStore.Config.Hotkey, out var hotkeyError))
@@ -72,6 +78,7 @@ public partial class App : System.Windows.Application
 
         _trayIcon = new TrayIconService();
         _trayIcon.OpenRequested += (_, _) => _mainWindow.ShowAndActivate();
+        _trayIcon.VocabRequested += (_, _) => ShowVocabManager();
         _trayIcon.SettingsRequested += (_, _) => ShowSettings();
         _trayIcon.ExitRequested += (_, _) => ExitApplication();
 
@@ -129,6 +136,25 @@ public partial class App : System.Windows.Application
         _settingsWindow.Show();
     }
 
+    private void ShowVocabManager()
+    {
+        if (_vocabWindow is not null)
+        {
+            _vocabWindow.Activate();
+            return;
+        }
+
+        if (_vocabStore is null || _categoryStore is null)
+        {
+            return;
+        }
+
+        _mainWindow?.HidePopup();
+        _vocabWindow = new VocabWindow(_vocabStore, _categoryStore);
+        _vocabWindow.Closed += (_, _) => _vocabWindow = null;
+        _vocabWindow.Show();
+    }
+
     private (bool Succeeded, string Error) TryUpdateHotkey(string hotkey)
     {
         var error = string.Empty;
@@ -158,6 +184,7 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         _translator?.Dispose();
+        _dictionary?.Dispose();
         _trayIcon?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);
