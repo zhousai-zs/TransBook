@@ -5,6 +5,7 @@
         Width="560"
         Height="620"
         WindowStartupLocation="CenterScreen"
+        ShowInTaskbar="True"
         Background="#F7F8FA"
         FontFamily="Microsoft YaHei UI, Segoe UI">
     <ScrollViewer VerticalScrollBarVisibility="Auto">

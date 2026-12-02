@@ -2,22 +2,23 @@ using TransBook.Platform;
 
 namespace TransBook.Services;
 
+internal sealed record SelectionCaptureResult(bool HasSelection, string Text);
+
 internal static class SelectionCaptureService
 {
     private const int MaxWaitMilliseconds = 500;
     private const int PollIntervalMilliseconds = 20;
 
-    internal static async Task<string?> CaptureAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// 仅当本次 Ctrl+C 真正改变了剪贴板时才算抓到选区；否则返回 HasSelection=false，
+    /// 由调用方保留上一次的查询内容，避免用旧剪贴板覆盖界面。
+    /// </summary>
+    internal static async Task<SelectionCaptureResult> CaptureAsync(CancellationToken cancellationToken)
     {
         var snapshot = ClipboardSnapshot.TryCreate();
-        if (snapshot is null)
+        if (snapshot is null || (snapshot.HasContent && !snapshot.CanRestore))
         {
-            return ReadClipboardText();
-        }
-
-        if (snapshot.HasContent && !snapshot.CanRestore)
-        {
-            return snapshot.Text;
+            return new SelectionCaptureResult(false, string.Empty);
         }
 
         var initialSequence = NativeMethods.GetClipboardSequenceNumber();
@@ -41,8 +42,15 @@ internal static class SelectionCaptureService
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            if (sequenceAfterCopy == initialSequence)
+            {
+                return new SelectionCaptureResult(false, string.Empty);
+            }
+
             var copiedText = await ReadClipboardTextAsync(cancellationToken);
-            return string.IsNullOrWhiteSpace(copiedText) ? snapshot.Text : copiedText.Trim();
+            return new SelectionCaptureResult(
+                !string.IsNullOrWhiteSpace(copiedText),
+                copiedText.Trim());
         }
         finally
         {
@@ -57,7 +65,7 @@ internal static class SelectionCaptureService
                     }
                     catch
                     {
-                        // 剪贴板可能被其他进程占用；已保存文本仍可作为回退结果。
+                        // 剪贴板可能被其他进程占用；已取得的选区文本仍可用于查询。
                     }
                 }
             }

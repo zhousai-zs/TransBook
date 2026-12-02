@@ -131,7 +131,6 @@ public partial class App : System.Windows.Application
             _vocabStore,
             TryUpdateHotkey,
             () => _mainWindow?.RefreshCategories());
-        _settingsWindow.Owner = _mainWindow;
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
     }

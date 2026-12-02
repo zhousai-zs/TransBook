@@ -110,20 +110,24 @@ public partial class MainWindow : Window
         _captureInProgress = true;
         try
         {
-            var text = await SelectionCaptureService.CaptureAsync(CancellationToken.None);
+            var capture = await SelectionCaptureService.CaptureAsync(CancellationToken.None);
             ShowAndActivate();
 
-            QueryInput.Text = text ?? string.Empty;
-            QueryInput.SelectAll();
-            if (!string.IsNullOrWhiteSpace(text))
+            if (!capture.HasSelection)
             {
-                await QueryAsync(text, CancellationToken.None);
-            }
-            else
-            {
+                // 没有选中内容时只唤醒窗口，保留上一次的输入、译文和释义。
+                if (string.IsNullOrWhiteSpace(QueryInput.Text) && !HasSuccessfulQuery)
+                {
+                    StatusText.Text = "未检测到选中文本，请输入要翻译的内容。";
+                }
+
                 QueryInput.Focus();
-                StatusText.Text = "未检测到选中文本，请输入要翻译的内容。";
+                return;
             }
+
+            QueryInput.Text = capture.Text;
+            QueryInput.SelectAll();
+            await QueryAsync(capture.Text, CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
