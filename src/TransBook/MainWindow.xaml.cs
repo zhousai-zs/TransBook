@@ -54,7 +54,7 @@ public partial class MainWindow : Window
         RefreshCategories();
     }
 
-    private void RefreshCategories()
+    internal void RefreshCategories()
     {
         if (_categoryStore is null)
         {
@@ -68,7 +68,7 @@ public partial class MainWindow : Window
             : CategoryStore.DefaultCategory;
     }
 
-    internal bool InitializeHotkey(out string errorMessage)
+    internal bool InitializeHotkey(string hotkey, out string errorMessage)
     {
         var handle = new WindowInteropHelper(this).Handle;
         _windowSource = HwndSource.FromHwnd(handle);
@@ -76,7 +76,18 @@ public partial class MainWindow : Window
 
         _hotkeyManager = new HotkeyManager(handle);
         _hotkeyManager.HotkeyPressed += (_, _) => ToggleRequested?.Invoke(this, EventArgs.Empty);
-        return _hotkeyManager.TryRegister(out errorMessage);
+        return _hotkeyManager.TryRegister(hotkey, out errorMessage);
+    }
+
+    internal bool UpdateHotkey(string hotkey, out string errorMessage)
+    {
+        if (_hotkeyManager is null)
+        {
+            errorMessage = "热键服务尚未初始化。";
+            return false;
+        }
+
+        return _hotkeyManager.TryRegister(hotkey, out errorMessage);
     }
 
     internal async Task ShowAndCaptureAsync()

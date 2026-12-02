@@ -19,6 +19,7 @@ public partial class App : System.Windows.Application
     private VocabStore? _vocabStore;
     private CategoryStore? _categoryStore;
     private string? _dataDirectory;
+    private SettingsWindow? _settingsWindow;
     private bool _isExiting;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -60,7 +61,7 @@ public partial class App : System.Windows.Application
         _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();
         new WindowInteropHelper(_mainWindow).EnsureHandle();
 
-        if (!_mainWindow.InitializeHotkey(out var hotkeyError))
+        if (!_mainWindow.InitializeHotkey(_configStore.Config.Hotkey, out var hotkeyError))
         {
             MessageBox.Show(
                 hotkeyError,
@@ -71,8 +72,20 @@ public partial class App : System.Windows.Application
 
         _trayIcon = new TrayIconService();
         _trayIcon.OpenRequested += (_, _) => _mainWindow.ShowAndActivate();
-        _trayIcon.SettingsRequested += (_, _) => ShowSettingsPlaceholder();
+        _trayIcon.SettingsRequested += (_, _) => ShowSettings();
         _trayIcon.ExitRequested += (_, _) => ExitApplication();
+
+        if (_configStore.Config.AutoStart)
+        {
+            try
+            {
+                AutoStartService.SetEnabled(true);
+            }
+            catch (Exception)
+            {
+                // 开机启动失败不阻止翻译和生词记录，用户可在设置页重试。
+            }
+        }
     }
 
     private async Task ToggleMainWindowAsync()
@@ -91,13 +104,36 @@ public partial class App : System.Windows.Application
         await _mainWindow.ShowAndCaptureAsync();
     }
 
-    private static void ShowSettingsPlaceholder()
+    private void ShowSettings()
     {
-        MessageBox.Show(
-            "设置功能将在 M4 提供。",
-            "TransBook 设置",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        if (_settingsWindow is not null)
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+
+        if (_configStore is null || _categoryStore is null || _vocabStore is null)
+        {
+            return;
+        }
+
+        _mainWindow?.HidePopup();
+        _settingsWindow = new SettingsWindow(
+            _configStore,
+            _categoryStore,
+            _vocabStore,
+            TryUpdateHotkey,
+            () => _mainWindow?.RefreshCategories());
+        _settingsWindow.Owner = _mainWindow;
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+    }
+
+    private (bool Succeeded, string Error) TryUpdateHotkey(string hotkey)
+    {
+        var error = string.Empty;
+        var succeeded = _mainWindow?.UpdateHotkey(hotkey, out error) ?? false;
+        return (succeeded, error);
     }
 
     private void ExitApplication()
