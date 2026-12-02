@@ -3,6 +3,7 @@
   "baiduAppId": "",
   "baiduAppKey": "",
   "defaultCategory": "通用词组",
+  "lastSelectedCategory": "通用词组",
   "autoStart": true,
   "hideOnLostFocus": true
 }
