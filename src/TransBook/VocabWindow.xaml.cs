@@ -59,6 +59,18 @@ public partial class VocabWindow : Window
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshList();
 
+    private void EntryList_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // 让释义列吃掉窗口变宽后多出来的空间；变窄时保留最小可读宽度并出现横向滚动。
+        var fixedWidth = WordColumn.Width + CategoryColumn.Width + HitsColumn.Width + DateColumn.Width;
+        var available = EntryList.ActualWidth - SystemParameters.VerticalScrollBarWidth - 16;
+        var target = Math.Max(220, available - fixedWidth);
+        if (Math.Abs(MeaningColumn.Width - target) > 0.5)
+        {
+            MeaningColumn.Width = target;
+        }
+    }
+
     private void EntryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (EntryList.SelectedItem is not VocabRow row)

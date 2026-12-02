@@ -264,10 +264,11 @@
                           Background="Transparent"
                           BorderThickness="0"
                           SelectionMode="Single"
+                          SizeChanged="EntryList_SizeChanged"
                           SelectionChanged="EntryList_SelectionChanged">
                     <ListView.View>
                         <GridView>
-                            <GridViewColumn Header="单词" Width="180">
+                            <GridViewColumn x:Name="WordColumn" Header="单词" Width="180">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Word}" FontWeight="SemiBold" FontSize="13"
@@ -275,15 +276,16 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="释义" Width="390">
+                            <GridViewColumn x:Name="MeaningColumn" Header="释义" Width="390">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding MeaningPreview}" FontSize="13"
-                                                   Foreground="#4A5058" TextTrimming="CharacterEllipsis" />
+                                                   Foreground="#4A5058" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Meaning}" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="分类" Width="105">
+                            <GridViewColumn x:Name="CategoryColumn" Header="分类" Width="105">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <Border Background="#EEF3FF" CornerRadius="7" Padding="8,3" HorizontalAlignment="Left">
@@ -292,14 +294,14 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="次数" Width="55">
+                            <GridViewColumn x:Name="HitsColumn" Header="次数" Width="55">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Hits}" FontSize="13" Foreground="#7A8290" />
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="最后收录" Width="95">
+                            <GridViewColumn x:Name="DateColumn" Header="最后收录" Width="95">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding LastSeenText}" FontSize="12" Foreground="#7A8290" />
