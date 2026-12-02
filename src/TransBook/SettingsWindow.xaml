@@ -2,49 +2,148 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TransBook 设置"
-        Width="560"
-        Height="620"
+        Width="620"
+        Height="760"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True"
         Background="#F7F8FA"
         FontFamily="Microsoft YaHei UI, Segoe UI">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style TargetType="PasswordBox">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#1F2329" />
+            <Setter Property="Margin" Value="0,22,0,10" />
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#60646C" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,8,0,4" />
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderBrush" Value="#E3E6EB" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+    </Window.Resources>
+
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="28">
-            <TextBlock Text="翻译设置" FontSize="20" FontWeight="SemiBold" Foreground="#1F2329" />
-            <TextBlock Text="百度翻译开放平台 AppID" Margin="0,18,0,6" Foreground="#60646C" />
-            <TextBox x:Name="AppIdBox" Height="34" Padding="8,4" VerticalContentAlignment="Center" />
-            <TextBlock Text="百度翻译开放平台 密钥（AppKey，通用翻译备用通道）" Margin="0,12,0,6" Foreground="#60646C" />
-            <PasswordBox x:Name="AppKeyBox" Height="34" Padding="8,4" VerticalContentAlignment="Center" />
-            <TextBlock Text="大模型文本翻译 API Key（推荐：词典释义模式使用，填入“API Key 管理”中的 Key）"
-                       Margin="0,12,0,6" Foreground="#60646C" TextWrapping="Wrap" />
-            <PasswordBox x:Name="ApiKeyBox" Height="34" Padding="8,4" VerticalContentAlignment="Center" />
+        <StackPanel Margin="26">
+            <TextBlock Text="设置" FontSize="22" FontWeight="SemiBold" Foreground="#1F2329" />
 
-            <TextBlock Text="快捷键与启动" FontSize="20" FontWeight="SemiBold" Margin="0,26,0,0" />
-            <TextBlock Text="全局热键（例如 Ctrl+Q）" Margin="0,16,0,6" Foreground="#60646C" />
-            <TextBox x:Name="HotkeyBox" Height="34" Padding="8,4" VerticalContentAlignment="Center" />
-            <CheckBox x:Name="AutoStartBox" Content="开机自动启动" Margin="0,14,0,0" />
-            <CheckBox x:Name="HideOnFocusBox" Content="主窗口失焦时自动隐藏" Margin="0,8,0,0" />
+            <TextBlock Text="翻译引擎" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <ComboBox x:Name="EngineBox" SelectionChanged="EngineBox_SelectionChanged">
+                        <ComboBoxItem Content="百度翻译（免费额度）" Tag="baidu" />
+                        <ComboBoxItem Content="PackyAPI（GPT 系模型）" Tag="packy" />
+                        <ComboBoxItem Content="DeepSeek（deepseek-flash）" Tag="deepseek" />
+                    </ComboBox>
+                    <TextBlock x:Name="EngineHint" Style="{StaticResource FieldLabel}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
 
-            <TextBlock Text="生词分类" FontSize="20" FontWeight="SemiBold" Margin="0,26,0,0" />
-            <ListBox x:Name="CategoryList" Height="108" Margin="0,14,0,0" />
-            <DockPanel Margin="0,10,0,0">
-                <Button DockPanel.Dock="Right" Content="添加" Width="64" Click="AddCategory_Click" />
-                <Button DockPanel.Dock="Right" Content="删除" Width="64" Margin="0,0,8,0" Click="RemoveCategory_Click" />
-                <TextBox x:Name="NewCategoryBox" Height="32" Padding="8,4" VerticalContentAlignment="Center" />
-            </DockPanel>
+            <TextBlock Text="百度翻译" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="AppID" Style="{StaticResource FieldLabel}" Margin="0" />
+                    <TextBox x:Name="AppIdBox" />
+                    <TextBlock Text="密钥（AppKey，通用翻译备用通道）" Style="{StaticResource FieldLabel}" />
+                    <PasswordBox x:Name="AppKeyBox" />
+                    <TextBlock Text="大模型文本翻译 API Key" Style="{StaticResource FieldLabel}" />
+                    <PasswordBox x:Name="ApiKeyBox" />
+                </StackPanel>
+            </Border>
 
-            <Button Content="导出生词本 CSV…"
-                    Height="36"
-                    Margin="0,22,0,0"
-                    Click="ExportCsv_Click" />
+            <TextBlock Text="PackyAPI" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="API Key" Style="{StaticResource FieldLabel}" Margin="0" />
+                    <PasswordBox x:Name="PackyKeyBox" />
+                    <TextBlock Text="Endpoint" Style="{StaticResource FieldLabel}" />
+                    <ComboBox x:Name="PackyEndpointBox">
+                        <ComboBoxItem Content="优化线路 · 低延迟推荐（slb-v1.api.fan）" Tag="https://slb-v1.api.fan" />
+                        <ComboBoxItem Content="全球节点 · 生产环境推荐（cf.api.fan）" Tag="https://cf.api.fan" />
+                        <ComboBoxItem Content="主站 · 非大陆区域（www.packyapi.ai）" Tag="https://www.packyapi.ai" />
+                    </ComboBox>
+                    <TextBlock Text="模型" Style="{StaticResource FieldLabel}" />
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="获取模型" Margin="8,0,0,0" Click="FetchPackyModels_Click" />
+                        <ComboBox x:Name="PackyModelBox" IsEditable="True" />
+                    </DockPanel>
+                    <TextBlock Text="模型名可直接输入；点击“获取模型”拉取该 Key 可用的列表。" Style="{StaticResource FieldLabel}" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="DeepSeek" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="API Key" Style="{StaticResource FieldLabel}" Margin="0" />
+                    <PasswordBox x:Name="DeepSeekKeyBox" />
+                    <TextBlock Text="模型" Style="{StaticResource FieldLabel}" />
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="获取模型" Margin="8,0,0,0" Click="FetchDeepSeekModels_Click" />
+                        <ComboBox x:Name="DeepSeekModelBox" IsEditable="True" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="快捷键与启动" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="全局热键（例如 Ctrl+Q）" Style="{StaticResource FieldLabel}" Margin="0" />
+                    <TextBox x:Name="HotkeyBox" />
+                    <CheckBox x:Name="AutoStartBox" Content="开机自动启动" Margin="0,12,0,0" />
+                    <CheckBox x:Name="HideOnFocusBox" Content="主窗口失焦时自动隐藏" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="生词分类" Style="{StaticResource SectionTitle}" />
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <ListBox x:Name="CategoryList" Height="100" />
+                    <DockPanel Margin="0,10,0,0">
+                        <Button DockPanel.Dock="Right" Content="添加" Click="AddCategory_Click" />
+                        <Button DockPanel.Dock="Right" Content="删除" Margin="0,0,8,0" Click="RemoveCategory_Click" />
+                        <TextBox x:Name="NewCategoryBox" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <Button Content="导出生词本 CSV…" Height="36" Margin="0,22,0,0" Click="ExportCsv_Click" />
 
             <TextBlock x:Name="StatusText"
-                       Margin="0,16,0,0"
+                       Margin="0,14,0,0"
                        Foreground="#60646C"
                        TextWrapping="Wrap" />
             <Button Content="保存并关闭"
-                    Height="38"
-                    Margin="0,18,0,0"
+                    Height="40"
+                    Margin="0,14,0,0"
+                    FontWeight="SemiBold"
                     Click="SaveButton_Click" />
         </StackPanel>
     </ScrollViewer>

@@ -1,9 +1,29 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using TransBook.Models;
 
 namespace TransBook.Services;
 
+public enum TranslationEngineKind
+{
+    Baidu,
+    PackyApi,
+    DeepSeek
+}
+
 internal sealed class TranslationService
 {
+    private const string WordInstructions =
+        "你是英语学习词典编辑，服务中文母语学习者。只输出一个 JSON 对象，不要 Markdown、不要解释。\n" +
+        "JSON 结构：{\"core\":\"最核心的中文释义，20字以内\",\"phonetic\":\"IPA音标，可空\"," +
+        "\"usage\":\"一句中文用法或语义辨析提示，可空\",\"groups\":[{\"pos\":\"adj.\"," +
+        "\"senses\":[{\"definition_zh\":\"该义项的中文解释\",\"definition_en\":\"英文释义\"," +
+        "\"example_en\":\"英文例句\",\"example_zh\":\"例句中文翻译\"}]}]}\n" +
+        "要求：1-3 个词性，每个词性 1-3 个义项，优先常用义，例句简短自然，不要编造生僻义。";
+
+    private const string SentenceInstructions =
+        "你是专业翻译。把用户提供的英文翻译成自然、准确的简体中文。只输出译文，不要解释、不要引号、不要 Markdown。";
+
     private static readonly Dictionary<string, string> PartOfSpeechAbbreviations = new()
     {
         ["noun"] = "n.",
@@ -20,11 +40,26 @@ internal sealed class TranslationService
 
     private readonly DictionaryService _dictionary;
     private readonly BaiduTranslateService _baidu;
+    private readonly OpenAiCompatibleClient _llm;
 
-    internal TranslationService(DictionaryService dictionary, BaiduTranslateService baidu)
+    internal TranslationService(
+        DictionaryService dictionary,
+        BaiduTranslateService baidu,
+        OpenAiCompatibleClient llm)
     {
         _dictionary = dictionary;
         _baidu = baidu;
+        _llm = llm;
+    }
+
+    internal static TranslationEngineKind ParseEngine(string? value)
+    {
+        return value?.ToLowerInvariant() switch
+        {
+            "packy" or "packyapi" => TranslationEngineKind.PackyApi,
+            "deepseek" => TranslationEngineKind.DeepSeek,
+            _ => TranslationEngineKind.Baidu
+        };
     }
 
     internal async Task<TranslationResult> TranslateAsync(
@@ -32,8 +67,187 @@ internal sealed class TranslationService
         AppConfig config,
         CancellationToken cancellationToken)
     {
+        var engine = ParseEngine(config.TranslationEngine);
+        if (engine != TranslationEngineKind.Baidu)
+        {
+            var llmResult = await TryTranslateWithLlmAsync(text, engine, config, cancellationToken);
+            if (llmResult is not null)
+            {
+                return llmResult;
+            }
+        }
+
+        return await TranslateWithBaiduAsync(text, config, cancellationToken);
+    }
+
+    private async Task<TranslationResult?> TryTranslateWithLlmAsync(
+        string text,
+        TranslationEngineKind engine,
+        AppConfig config,
+        CancellationToken cancellationToken)
+    {
+        var provider = engine == TranslationEngineKind.PackyApi ? LlmProvider.PackyApi : LlmProvider.DeepSeek;
+        var baseUrl = engine == TranslationEngineKind.PackyApi ? config.PackyEndpoint : "https://api.deepseek.com";
+        var model = engine == TranslationEngineKind.PackyApi ? config.PackyModel : config.DeepSeekModel;
+        var apiKey = engine == TranslationEngineKind.PackyApi ? config.PackyApiKey : config.DeepSeekApiKey;
         var kind = TextClassifier.Classify(text);
-        if (kind == TextKind.Word)
+
+        if (kind != TextKind.Word)
+        {
+            var result = await _llm.CompleteAsync(
+                provider, baseUrl, model, apiKey,
+                SentenceInstructions, text, jsonOutput: false, cancellationToken);
+            return result.Succeeded && result.Text.Trim().Length > 0
+                ? TranslationResultExtensions.Success(result.Text.Trim())
+                : null;
+        }
+
+        var dictionary = await LookupWordAsync(text, cancellationToken);
+        var prompt = BuildWordPrompt(text, dictionary);
+        var completion = await _llm.CompleteAsync(
+            provider, baseUrl, model, apiKey,
+            WordInstructions, prompt, jsonOutput: true, cancellationToken);
+        if (!completion.Succeeded)
+        {
+            return null;
+        }
+
+        return TryBuildLlmWordResult(text, completion.Text, dictionary);
+    }
+
+    internal static TranslationResult? TryBuildLlmWordResult(
+        string word,
+        string rawJson,
+        WordDetails? dictionary)
+    {
+        var payload = ParseWordPayload(rawJson);
+        if (payload is null)
+        {
+            return null;
+        }
+
+        var details = new WordDetails
+        {
+            Word = word.Trim(),
+            Phonetic = string.IsNullOrWhiteSpace(payload.Phonetic) ? dictionary?.Phonetic ?? string.Empty : payload.Phonetic.Trim(),
+            AudioUrl = dictionary?.AudioUrl ?? string.Empty,
+            DirectGloss = payload.Core?.Trim() ?? string.Empty,
+            Usage = payload.Usage?.Trim() ?? string.Empty
+        };
+
+        foreach (var group in payload.Groups ?? new List<LlmGroup>())
+        {
+            var pos = group.Pos?.Trim() ?? string.Empty;
+            var detailGroup = new PartOfSpeechGroup { PartOfSpeech = pos };
+            foreach (var sense in group.Senses ?? new List<LlmSense>())
+            {
+                var definition = sense.DefinitionZh?.Trim() ?? string.Empty;
+                if (definition.Length == 0)
+                {
+                    continue;
+                }
+
+                detailGroup.Senses.Add(new Sense
+                {
+                    DefinitionZh = definition,
+                    DefinitionEn = sense.DefinitionEn?.Trim() ?? string.Empty,
+                    ExampleEn = sense.ExampleEn?.Trim() ?? string.Empty,
+                    ExampleZh = sense.ExampleZh?.Trim() ?? string.Empty
+                });
+            }
+
+            if (detailGroup.Senses.Count > 0)
+            {
+                details.Groups.Add(detailGroup);
+            }
+        }
+
+        if (details.DirectGloss.Length == 0 && details.Groups.Count == 0)
+        {
+            return null;
+        }
+
+        if (details.Groups.Count == 0)
+        {
+            details.Groups.Add(new PartOfSpeechGroup
+            {
+                PartOfSpeech = string.Empty,
+                Senses = new List<Sense>
+                {
+                    new() { DefinitionZh = details.DirectGloss }
+                }
+            });
+        }
+
+        if (details.DirectGloss.Length == 0)
+        {
+            details.DirectGloss = details.Groups[0].Senses[0].DefinitionZh;
+        }
+
+        var summary = new List<string> { details.DirectGloss };
+        summary.AddRange(details.Groups
+            .Where(group => group.PartOfSpeech.Length > 0)
+            .Select(group =>
+                $"{Abbreviate(group.PartOfSpeech)} {string.Join("；", group.Senses.Select(sense => sense.DefinitionZh))}")
+            .Where(line => line.Trim().Length > 4));
+
+        return TranslationResultExtensions.Success(
+            string.Join(Environment.NewLine, summary),
+            summary,
+            details);
+    }
+
+    private static LlmWordPayload? ParseWordPayload(string rawJson)
+    {
+        var start = rawJson.IndexOf('{');
+        var end = rawJson.LastIndexOf('}');
+        if (start < 0 || end <= start)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<LlmWordPayload>(
+                rawJson[start..(end + 1)],
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string BuildWordPrompt(string word, WordDetails? dictionary)
+    {
+        if (dictionary is null || dictionary.Groups.Count == 0)
+        {
+            return $"单词：{word.Trim()}\n参考词典数据：无。请直接生成准确的中文词典条目。";
+        }
+
+        var lines = new List<string> { $"单词：{word.Trim()}", "参考词典数据：" };
+        foreach (var group in dictionary.Groups.Take(3))
+        {
+            foreach (var sense in group.Senses.Take(3))
+            {
+                lines.Add($"- [{group.PartOfSpeech}] {sense.DefinitionEn}");
+                if (sense.ExampleEn.Length > 0)
+                {
+                    lines.Add($"  例句：{sense.ExampleEn}");
+                }
+            }
+        }
+
+        lines.Add("请基于参考数据生成中文词典条目，保留合适的英文释义和例句。");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private async Task<TranslationResult> TranslateWithBaiduAsync(
+        string text,
+        AppConfig config,
+        CancellationToken cancellationToken)
+    {
+        if (TextClassifier.Classify(text) == TextKind.Word)
         {
             var details = await LookupWordAsync(text, cancellationToken);
             if (details is not null)
@@ -132,8 +346,45 @@ internal sealed class TranslationService
 
     private static string Abbreviate(string partOfSpeech)
     {
+        if (partOfSpeech.Length == 0 || partOfSpeech.Contains('.'))
+        {
+            return partOfSpeech;
+        }
+
         return PartOfSpeechAbbreviations.TryGetValue(partOfSpeech.ToLowerInvariant(), out var abbreviation)
             ? abbreviation
             : partOfSpeech;
+    }
+
+    private sealed class LlmWordPayload
+    {
+        public string? Core { get; set; }
+        public string? Phonetic { get; set; }
+        public string? Usage { get; set; }
+        public List<LlmGroup>? Groups { get; set; }
+    }
+
+    private sealed class LlmGroup
+    {
+        [JsonPropertyName("pos")]
+        public string? Pos { get; set; }
+
+        [JsonPropertyName("senses")]
+        public List<LlmSense>? Senses { get; set; }
+    }
+
+    private sealed class LlmSense
+    {
+        [JsonPropertyName("definition_zh")]
+        public string? DefinitionZh { get; set; }
+
+        [JsonPropertyName("definition_en")]
+        public string? DefinitionEn { get; set; }
+
+        [JsonPropertyName("example_en")]
+        public string? ExampleEn { get; set; }
+
+        [JsonPropertyName("example_zh")]
+        public string? ExampleZh { get; set; }
     }
 }

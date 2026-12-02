@@ -17,6 +17,7 @@ public partial class App : System.Windows.Application
     private ConfigStore? _configStore;
     private DictionaryService? _dictionary;
     private BaiduTranslateService? _translator;
+    private OpenAiCompatibleClient? _llmClient;
     private TranslationService? _translationService;
     private VocabStore? _vocabStore;
     private CategoryStore? _categoryStore;
@@ -60,7 +61,8 @@ public partial class App : System.Windows.Application
 
         _translator = new BaiduTranslateService();
         _dictionary = new DictionaryService();
-        _translationService = new TranslationService(_dictionary, _translator);
+        _llmClient = new OpenAiCompatibleClient();
+        _translationService = new TranslationService(_dictionary, _translator, _llmClient);
         _mainWindow = new MainWindow();
         _mainWindow.InitializeRuntime(_configStore, _translationService, _vocabStore, _categoryStore);
         _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();
@@ -119,7 +121,7 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        if (_configStore is null || _categoryStore is null || _vocabStore is null)
+        if (_configStore is null || _categoryStore is null || _vocabStore is null || _llmClient is null)
         {
             return;
         }
@@ -129,6 +131,7 @@ public partial class App : System.Windows.Application
             _configStore,
             _categoryStore,
             _vocabStore,
+            _llmClient,
             TryUpdateHotkey,
             () => _mainWindow?.RefreshCategories());
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
@@ -184,6 +187,7 @@ public partial class App : System.Windows.Application
     {
         _translator?.Dispose();
         _dictionary?.Dispose();
+        _llmClient?.Dispose();
         _trayIcon?.Dispose();
         _singleInstance?.Dispose();
         base.OnExit(e);

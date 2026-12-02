@@ -5,6 +5,7 @@ internal sealed class WordDetails
     public string Word { get; set; } = string.Empty;
     public string Phonetic { get; set; } = string.Empty;
     public string DirectGloss { get; set; } = string.Empty;
+    public string Usage { get; set; } = string.Empty;
     public string AudioUrl { get; set; } = string.Empty;
     public List<PartOfSpeechGroup> Groups { get; set; } = new();
 }

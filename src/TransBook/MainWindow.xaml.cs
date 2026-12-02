@@ -257,6 +257,11 @@ public partial class MainWindow : Window
                 SensesPanel.Children.Add(CreateText(details.DirectGloss, 21, AccentBrush, FontWeights.SemiBold, new Thickness(0, 4, 0, 2)));
             }
 
+            if (details.Usage.Length > 0)
+            {
+                SensesPanel.Children.Add(CreateText($"用法：{details.Usage}", 12.5, MutedBrush, FontWeights.Normal, new Thickness(0, 2, 0, 8)));
+            }
+
             foreach (var group in details.Groups)
             {
                 SensesPanel.Children.Add(CreateText(group.PartOfSpeech, 12, AccentBrush, FontWeights.SemiBold, new Thickness(0, 10, 0, 4)));

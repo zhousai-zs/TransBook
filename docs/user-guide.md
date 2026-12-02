@@ -12,6 +12,16 @@
 
 重复启动不会创建第二个实例。
 
+## 选择翻译引擎
+
+设置页顶部“翻译引擎”可选百度、PackyAPI 或 DeepSeek：
+
+- **百度**：填写 AppID、AppKey、大模型 API Key。
+- **PackyAPI**：填写 API Key，选择 Endpoint（优化线路 / 全球节点 / 主站），点击“获取模型”后选择模型，常用 `gpt-6.1-terra`。
+- **DeepSeek**：填写 API Key，点击“获取模型”后选择，常用 `deepseek-flash`。
+
+保存后立即生效。当前引擎失败时会自动改用百度；百度也失败才显示错误。
+
 ## 首次配置
 
 打开托盘“设置”：
