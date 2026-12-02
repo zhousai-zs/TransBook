@@ -18,6 +18,7 @@ public partial class App : System.Windows.Application
     private DictionaryService? _dictionary;
     private BaiduTranslateService? _translator;
     private OpenAiCompatibleClient? _llmClient;
+    private TranslationCacheStore? _cacheStore;
     private TranslationService? _translationService;
     private VocabStore? _vocabStore;
     private CategoryStore? _categoryStore;
@@ -47,6 +48,7 @@ public partial class App : System.Windows.Application
             _configStore = ConfigStore.Load(Path.Combine(dataDirectory, "config.json"));
             _vocabStore = VocabStore.Load(Path.Combine(dataDirectory, "vocab.jsonl"));
             _categoryStore = CategoryStore.Load(Path.Combine(dataDirectory, "categories.json"));
+            _cacheStore = TranslationCacheStore.Load(Path.Combine(dataDirectory, "cache.json"));
         }
         catch (Exception ex)
         {
@@ -62,7 +64,7 @@ public partial class App : System.Windows.Application
         _translator = new BaiduTranslateService();
         _dictionary = new DictionaryService();
         _llmClient = new OpenAiCompatibleClient();
-        _translationService = new TranslationService(_dictionary, _translator, _llmClient);
+        _translationService = new TranslationService(_dictionary, _translator, _llmClient, _cacheStore!);
         _mainWindow = new MainWindow();
         _mainWindow.InitializeRuntime(_configStore, _translationService, _vocabStore, _categoryStore);
         _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();

@@ -41,15 +41,18 @@ internal sealed class TranslationService
     private readonly DictionaryService _dictionary;
     private readonly BaiduTranslateService _baidu;
     private readonly OpenAiCompatibleClient _llm;
+    private readonly TranslationCacheStore _cache;
 
     internal TranslationService(
         DictionaryService dictionary,
         BaiduTranslateService baidu,
-        OpenAiCompatibleClient llm)
+        OpenAiCompatibleClient llm,
+        TranslationCacheStore cache)
     {
         _dictionary = dictionary;
         _baidu = baidu;
         _llm = llm;
+        _cache = cache;
     }
 
     internal static TranslationEngineKind ParseEngine(string? value)
@@ -68,16 +71,44 @@ internal sealed class TranslationService
         CancellationToken cancellationToken)
     {
         var engine = ParseEngine(config.TranslationEngine);
+        var cacheKey = BuildCacheKey(engine, config, text);
+        var cached = _cache.TryGet(cacheKey);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        TranslationResult result;
         if (engine != TranslationEngineKind.Baidu)
         {
             var llmResult = await TryTranslateWithLlmAsync(text, engine, config, cancellationToken);
-            if (llmResult is not null)
-            {
-                return llmResult;
-            }
+            result = llmResult ?? await TranslateWithBaiduAsync(text, config, cancellationToken);
+        }
+        else
+        {
+            result = await TranslateWithBaiduAsync(text, config, cancellationToken);
         }
 
-        return await TranslateWithBaiduAsync(text, config, cancellationToken);
+        if (result.Succeeded)
+        {
+            _cache.Store(cacheKey, result);
+        }
+
+        return result;
+    }
+
+    private static string BuildCacheKey(TranslationEngineKind engine, AppConfig config, string text)
+    {
+        var model = engine switch
+        {
+            TranslationEngineKind.PackyApi => $"{config.PackyEndpoint}|{config.PackyModel}",
+            TranslationEngineKind.DeepSeek => config.DeepSeekModel,
+            _ => "default"
+        };
+        var normalized = TextClassifier.Classify(text) == TextKind.Word
+            ? text.Trim().ToLowerInvariant()
+            : text.Trim();
+        return $"{engine}|{model}|{normalized}";
     }
 
     private async Task<TranslationResult?> TryTranslateWithLlmAsync(

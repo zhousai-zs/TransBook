@@ -19,6 +19,7 @@ config.json
 vocab.jsonl
 vocab.jsonl.*
 categories.json
+cache.json
 
 # Temporary files
 *.tmp

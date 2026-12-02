@@ -213,7 +213,9 @@ public partial class MainWindow : Window
                 ? Visibility.Collapsed
                 : Visibility.Visible;
             SaveButton.IsEnabled = kind != TextKind.Sentence;
-            StatusText.Text = kind == TextKind.Sentence ? "句子仅翻译，不保存。" : string.Empty;
+            StatusText.Text = kind == TextKind.Sentence
+                ? (result.FromCache ? "来自缓存 · 句子仅翻译，不保存。" : "句子仅翻译，不保存。")
+                : (result.FromCache ? "来自本地缓存" : string.Empty);
             if (kind != TextKind.Sentence)
             {
                 SaveButton.Focus();
