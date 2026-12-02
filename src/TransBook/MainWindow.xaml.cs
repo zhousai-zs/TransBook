@@ -29,7 +29,6 @@ public partial class MainWindow : Window
     private TranslationService? _translator;
     private VocabStore? _vocabStore;
     private CategoryStore? _categoryStore;
-    private DispatcherTimer? _autoCloseTimer;
     private MediaPlayer? _player;
     private CancellationTokenSource? _currentQueryCts;
     private int _queryVersion;
@@ -138,7 +137,6 @@ public partial class MainWindow : Window
 
     internal void ShowAndActivate()
     {
-        _autoCloseTimer?.Stop();
         if (!IsVisible)
         {
             Show();
@@ -151,7 +149,6 @@ public partial class MainWindow : Window
 
     internal void HidePopup()
     {
-        _autoCloseTimer?.Stop();
         _player?.Stop();
         CancelCurrentQuery();
         SetBusy(false);
@@ -176,7 +173,6 @@ public partial class MainWindow : Window
         }
 
         CancelCurrentQuery();
-        _autoCloseTimer?.Stop();
         SavePanel.Visibility = Visibility.Collapsed;
         SaveButton.IsEnabled = true;
         using var queryCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -352,17 +348,9 @@ public partial class MainWindow : Window
         }
 
         SaveButton.IsEnabled = false;
-        _autoCloseTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
-        _autoCloseTimer.Tick -= AutoCloseTimer_Tick;
-        _autoCloseTimer.Tick += AutoCloseTimer_Tick;
-        _autoCloseTimer.Stop();
-        _autoCloseTimer.Start();
-    }
-
-    private void AutoCloseTimer_Tick(object? sender, EventArgs e)
-    {
-        _autoCloseTimer?.Stop();
-        HidePopup();
+        StatusText.Text = result.Status == VocabSaveStatus.Added
+            ? "已保存 ✓ 窗口保持打开，按 Esc 隐藏"
+            : "已收录 ✓（命中次数 +1），按 Esc 隐藏";
     }
 
     private void CategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -472,7 +460,6 @@ public partial class MainWindow : Window
         var hideOnLostFocus = _configStore?.Config.HideOnLostFocus ?? true;
         if (IsVisible && !AllowClose && hideOnLostFocus)
         {
-            _autoCloseTimer?.Stop();
             _player?.Stop();
             CancelCurrentQuery();
             SetBusy(false);
@@ -494,7 +481,6 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _autoCloseTimer?.Stop();
         _player?.Close();
         CancelCurrentQuery();
         _hotkeyManager?.Dispose();

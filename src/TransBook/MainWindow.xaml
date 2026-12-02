@@ -27,6 +27,7 @@
             <Setter Property="Padding" Value="12,8" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Disabled" />
             <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -35,7 +36,12 @@
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="10">
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" />
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden"
+                                          VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
                         </Border>
                     </ControlTemplate>
                 </Setter.Value>
@@ -122,6 +128,7 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- 标题栏（可拖动） -->
@@ -162,7 +169,8 @@
             </Grid>
 
             <!-- 结果区 -->
-            <ScrollViewer Grid.Row="2" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="2" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto"
+                          Focusable="False" FocusVisualStyle="{x:Null}">
                 <StackPanel>
                     <StackPanel x:Name="WordHeaderPanel" Orientation="Horizontal" Visibility="Collapsed">
                         <TextBlock x:Name="WordText" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
@@ -180,25 +188,28 @@
                                TextWrapping="Wrap"
                                Foreground="{StaticResource TextBrush}"
                                Visibility="Collapsed" />
-
-                    <StackPanel x:Name="MeaningPanel" Margin="0,14,0,0" Visibility="Collapsed">
-                        <TextBlock Text="释义（可手动修改，保存时以这里的内容为准）"
-                                   FontSize="12"
-                                   Foreground="{StaticResource MutedBrush}" />
-                        <TextBox x:Name="MeaningBox"
-                                 Style="{StaticResource SoftTextBox}"
-                                 MinHeight="72"
-                                 AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 VerticalContentAlignment="Top"
-                                 VerticalScrollBarVisibility="Auto"
-                                 Margin="0,6,0,0" />
-                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
 
+            <!-- 释义编辑：固定在结果区下方，不随结果滚动 -->
+            <StackPanel x:Name="MeaningPanel" Grid.Row="3" Margin="0,12,0,0" Visibility="Collapsed">
+                <TextBlock Text="释义（可手动修改，保存时以这里的内容为准）"
+                           FontSize="12"
+                           Foreground="{StaticResource MutedBrush}" />
+                <TextBox x:Name="MeaningBox"
+                         Style="{StaticResource SoftTextBox}"
+                         Height="80"
+                         Padding="10,6"
+                         FontSize="13"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         VerticalContentAlignment="Top"
+                         VerticalScrollBarVisibility="Auto"
+                         Margin="0,6,0,0" />
+            </StackPanel>
+
             <!-- 保存行 -->
-            <Grid x:Name="SavePanel" Grid.Row="3" Margin="0,14,0,0" Visibility="Collapsed">
+            <Grid x:Name="SavePanel" Grid.Row="4" Margin="0,14,0,0" Visibility="Collapsed">
                 <TextBlock Text="分类" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                 <ComboBox x:Name="CategoryBox" Width="170" HorizontalAlignment="Left" Margin="40,0,0,0"
                           SelectionChanged="CategoryBox_SelectionChanged" />
@@ -206,7 +217,7 @@
                         Width="116" Height="38" HorizontalAlignment="Right" Click="SaveButton_Click" />
             </Grid>
 
-            <TextBlock Grid.Row="4" x:Name="StatusText" Margin="0,10,0,0" FontSize="12"
+            <TextBlock Grid.Row="5" x:Name="StatusText" Margin="0,10,0,0" FontSize="12"
                        Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
         </Grid>
     </Border>
