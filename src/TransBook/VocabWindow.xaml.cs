@@ -9,15 +9,6 @@ namespace TransBook;
 
 public partial class VocabWindow : Window
 {
-    private sealed class Row
-    {
-        public required string Word { get; init; }
-        public required string Meaning { get; init; }
-        public required string Category { get; init; }
-        public required int Hits { get; init; }
-        public required string LastSeenText { get; init; }
-    }
-
     private readonly VocabStore _vocabStore;
     private readonly CategoryStore _categoryStore;
     private string? _selectedWord;
@@ -43,10 +34,11 @@ public partial class VocabWindow : Window
         var filter = SearchBox.Text.Trim();
         var rows = _vocabStore.Entries
             .OrderByDescending(entry => entry.LastSeen)
-            .Select(entry => new Row
+            .Select(entry => new VocabRow
             {
                 Word = entry.Word,
                 Meaning = entry.Meaning,
+                MeaningPreview = entry.Meaning.Replace("\r", " ").Replace("\n", "；"),
                 Category = entry.Category,
                 Hits = entry.Hits,
                 LastSeenText = entry.LastSeen.ToLocalTime().ToString("yyyy-MM-dd")
@@ -58,14 +50,18 @@ public partial class VocabWindow : Window
             .ToList();
 
         EntryList.ItemsSource = rows;
-        CountText.Text = $"{rows.Count} 条";
+        CountText.Text = $"共 {_vocabStore.Entries.Count} 个词条" + (filter.Length > 0 ? $"，筛选出 {rows.Count} 条" : string.Empty);
+        EmptyState.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Text = filter.Length > 0
+            ? "没有匹配的词条。"
+            : "还没有生词。查词后点击「保存生词」就会出现在这里。";
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshList();
 
     private void EntryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (EntryList.SelectedItem is not Row row)
+        if (EntryList.SelectedItem is not VocabRow row)
         {
             return;
         }
@@ -99,7 +95,7 @@ public partial class VocabWindow : Window
         var savedWord = WordBox.Text.Trim();
         var savedCategory = CategoryBox.SelectedItem?.ToString() ?? CategoryStore.DefaultCategory;
         RefreshList();
-        EntryList.SelectedItem = EntryList.Items.Cast<Row>()
+        EntryList.SelectedItem = EntryList.Items.Cast<VocabRow>()
             .FirstOrDefault(row => row.Word == savedWord && row.Category == savedCategory);
     }
 
@@ -143,4 +139,14 @@ public partial class VocabWindow : Window
         WordBox.Clear();
         MeaningBox.Clear();
     }
+}
+
+public sealed class VocabRow
+{
+    public required string Word { get; init; }
+    public required string Meaning { get; init; }
+    public required string MeaningPreview { get; init; }
+    public required string Category { get; init; }
+    public required int Hits { get; init; }
+    public required string LastSeenText { get; init; }
 }
