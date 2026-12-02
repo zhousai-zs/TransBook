@@ -4,6 +4,9 @@
 *.user
 *.suo
 
+# WorkBuddy local memory
+.workbuddy/memory/
+
 # .NET build output
 [Bb]in/
 [Oo]bj/
