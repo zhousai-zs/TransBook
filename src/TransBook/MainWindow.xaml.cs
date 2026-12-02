@@ -1,7 +1,9 @@
 ﻿using System.ComponentModel;
+using System.IO;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Input;
+using System.Windows.Threading;
 using TransBook.Models;
 using TransBook.Platform;
 using TransBook.Services;
@@ -15,6 +17,9 @@ public partial class MainWindow : Window
     private HwndSource? _windowSource;
     private ConfigStore? _configStore;
     private BaiduTranslateService? _translator;
+    private VocabStore? _vocabStore;
+    private CategoryStore? _categoryStore;
+    private DispatcherTimer? _autoCloseTimer;
     private CancellationTokenSource? _currentQueryCts;
     private int _queryVersion;
     private bool _captureInProgress;
@@ -36,10 +41,31 @@ public partial class MainWindow : Window
 
     internal bool HasSuccessfulQuery { get; private set; }
 
-    internal void InitializeRuntime(ConfigStore configStore, BaiduTranslateService translator)
+    internal void InitializeRuntime(
+        ConfigStore configStore,
+        BaiduTranslateService translator,
+        VocabStore vocabStore,
+        CategoryStore categoryStore)
     {
         _configStore = configStore;
         _translator = translator;
+        _vocabStore = vocabStore;
+        _categoryStore = categoryStore;
+        RefreshCategories();
+    }
+
+    private void RefreshCategories()
+    {
+        if (_categoryStore is null)
+        {
+            return;
+        }
+
+        CategoryBox.ItemsSource = _categoryStore.Categories;
+        var selected = _configStore?.Config.LastSelectedCategory ?? CategoryStore.DefaultCategory;
+        CategoryBox.SelectedItem = _categoryStore.Categories.Contains(selected)
+            ? selected
+            : CategoryStore.DefaultCategory;
     }
 
     internal bool InitializeHotkey(out string errorMessage)
@@ -90,6 +116,7 @@ public partial class MainWindow : Window
 
     internal void ShowAndActivate()
     {
+        _autoCloseTimer?.Stop();
         if (!IsVisible)
         {
             Show();
@@ -102,6 +129,7 @@ public partial class MainWindow : Window
 
     internal void HidePopup()
     {
+        _autoCloseTimer?.Stop();
         CancelCurrentQuery();
         SetBusy(false);
         if (IsVisible)
@@ -125,6 +153,9 @@ public partial class MainWindow : Window
         }
 
         CancelCurrentQuery();
+        _autoCloseTimer?.Stop();
+        SavePanel.Visibility = Visibility.Collapsed;
+        SaveButton.IsEnabled = true;
         using var queryCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _currentQueryCts = queryCts;
         var version = _queryVersion;
@@ -159,9 +190,19 @@ public partial class MainWindow : Window
             ResultText.Text = result.Text;
             LastMeaning = result.Text;
             HasSuccessfulQuery = true;
-            StatusText.Text = kind == TextKind.Sentence
-                ? "句子仅翻译，不保存。"
-                : string.Empty;
+            StatusText.Text = string.Empty;
+            SavePanel.Visibility = kind == TextKind.Sentence
+                ? Visibility.Collapsed
+                : Visibility.Visible;
+            SaveButton.IsEnabled = kind != TextKind.Sentence;
+            if (kind != TextKind.Sentence)
+            {
+                SaveButton.Focus();
+            }
+            if (kind == TextKind.Sentence)
+            {
+                StatusText.Text = "句子仅翻译，不保存。";
+            }
         }
         finally
         {
@@ -187,6 +228,66 @@ public partial class MainWindow : Window
     {
         QueryButton.IsEnabled = !isBusy;
         QueryButton.Content = isBusy ? "查询中" : "翻译";
+    }
+
+    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        SaveCurrentWord();
+    }
+
+    private void SaveCurrentWord()
+    {
+        if (_vocabStore is null || !HasSuccessfulQuery)
+        {
+            return;
+        }
+
+        var result = _vocabStore.Save(
+            LastText,
+            LastMeaning,
+            CategoryBox.SelectedItem?.ToString() ?? CategoryStore.DefaultCategory);
+        StatusText.Text = result.Message;
+
+        if (result.Status == VocabSaveStatus.Failed)
+        {
+            return;
+        }
+
+        SaveButton.IsEnabled = false;
+        _autoCloseTimer ??= new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(500)
+        };
+        _autoCloseTimer.Tick -= AutoCloseTimer_Tick;
+        _autoCloseTimer.Tick += AutoCloseTimer_Tick;
+        _autoCloseTimer.Stop();
+        _autoCloseTimer.Start();
+    }
+
+    private void AutoCloseTimer_Tick(object? sender, EventArgs e)
+    {
+        _autoCloseTimer?.Stop();
+        HidePopup();
+    }
+
+    private void CategoryBox_SelectionChanged(
+        object sender,
+        System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_configStore is null || CategoryBox.SelectedItem is null)
+        {
+            return;
+        }
+
+        _configStore.Config.LastSelectedCategory = CategoryBox.SelectedItem.ToString()!;
+        try
+        {
+            _configStore.Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "无法保存默认分类选择。";
+        }
     }
 
     private IntPtr WindowMessageHook(
@@ -238,6 +339,7 @@ public partial class MainWindow : Window
         var hideOnLostFocus = _configStore?.Config.HideOnLostFocus ?? true;
         if (IsVisible && !AllowClose && hideOnLostFocus)
         {
+            _autoCloseTimer?.Stop();
             CancelCurrentQuery();
             SetBusy(false);
             Hide();
@@ -258,6 +360,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _autoCloseTimer?.Stop();
         CancelCurrentQuery();
         _hotkeyManager?.Dispose();
         _windowSource?.RemoveHook(WindowMessageHook);

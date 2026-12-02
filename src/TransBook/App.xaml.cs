@@ -16,6 +16,9 @@ public partial class App : System.Windows.Application
     private MainWindow? _mainWindow;
     private ConfigStore? _configStore;
     private BaiduTranslateService? _translator;
+    private VocabStore? _vocabStore;
+    private CategoryStore? _categoryStore;
+    private string? _dataDirectory;
     private bool _isExiting;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -35,7 +38,10 @@ public partial class App : System.Windows.Application
             var dataDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "TransBook");
+            _dataDirectory = dataDirectory;
             _configStore = ConfigStore.Load(Path.Combine(dataDirectory, "config.json"));
+            _vocabStore = VocabStore.Load(Path.Combine(dataDirectory, "vocab.jsonl"));
+            _categoryStore = CategoryStore.Load(Path.Combine(dataDirectory, "categories.json"));
         }
         catch (Exception ex)
         {
@@ -50,7 +56,7 @@ public partial class App : System.Windows.Application
 
         _translator = new BaiduTranslateService();
         _mainWindow = new MainWindow();
-        _mainWindow.InitializeRuntime(_configStore, _translator);
+        _mainWindow.InitializeRuntime(_configStore, _translator, _vocabStore, _categoryStore);
         _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();
         new WindowInteropHelper(_mainWindow).EnsureHandle();
 
