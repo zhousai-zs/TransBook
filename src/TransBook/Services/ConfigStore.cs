@@ -38,12 +38,37 @@ internal sealed class ConfigStore
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (!File.Exists(path))
         {
-            var store = new ConfigStore(path, new AppConfig());
-            store.Save();
-            return store;
+            var created = new ConfigStore(path, new AppConfig());
+            created.Save();
+            return created;
         }
 
-        return new ConfigStore(path, ReadConfig(File.ReadAllText(path)));
+        var json = File.ReadAllText(path);
+        var config = ReadConfig(json);
+        var store = new ConfigStore(path, config);
+
+        // 旧版本是明文配置：启动时顺手加密一次，避免用户一直停留在明文状态。
+        if (!json.Contains("dpapi:", StringComparison.Ordinal) && HasSecrets(config))
+        {
+            try
+            {
+                store.Save();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 迁移失败不阻止启动，下次保存配置时会再加密。
+            }
+        }
+
+        return store;
+    }
+
+    private static bool HasSecrets(AppConfig config)
+    {
+        return config.BaiduAppKey.Length > 0
+               || config.BaiduApiKey.Length > 0
+               || config.PackyApiKey.Length > 0
+               || config.DeepSeekApiKey.Length > 0;
     }
 
     internal void Save()

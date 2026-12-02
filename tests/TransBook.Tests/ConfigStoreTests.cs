@@ -65,7 +65,7 @@ public class ConfigStoreTests : IDisposable
     }
 
     [Fact]
-    public void Load_AcceptsLegacyPlaintextAndMigratesOnNextSave()
+    public void Load_AcceptsLegacyPlaintextAndMigratesImmediately()
     {
         var path = CreatePath();
         Directory.CreateDirectory(_directory);
@@ -75,8 +75,6 @@ public class ConfigStoreTests : IDisposable
 
         var store = ConfigStore.Load(path);
         Assert.Equal("legacy-plain", store.Config.BaiduAppKey);
-
-        store.Save();
         Assert.DoesNotContain("legacy-plain", File.ReadAllText(path));
         Assert.Equal("legacy-plain", ConfigStore.Load(path).Config.BaiduAppKey);
     }
