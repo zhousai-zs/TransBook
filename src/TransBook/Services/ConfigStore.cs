@@ -52,7 +52,13 @@ internal sealed class ConfigStore
         {
             try
             {
-                store.Save();
+                // 不生成 .bak：旧备份里是明文密钥，留着等于没加密。
+                store.Save(createBackup: false);
+                var legacyBackup = path + ".bak";
+                if (File.Exists(legacyBackup))
+                {
+                    File.Delete(legacyBackup);
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -71,9 +77,9 @@ internal sealed class ConfigStore
                || config.DeepSeekApiKey.Length > 0;
     }
 
-    internal void Save()
+    internal void Save(bool createBackup = true)
     {
-        AtomicFileWriter.WriteAllText(_path, SerializeEncrypted(Config));
+        AtomicFileWriter.WriteAllText(_path, SerializeEncrypted(Config), createBackup);
     }
 
     private static AppConfig ReadConfig(string json)

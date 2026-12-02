@@ -94,6 +94,15 @@ public partial class SettingsWindow : Window
             }
         }
 
+        // 配置里是自定义地址时保留原值，不要因为下拉列表没有这一项就把它重置成默认端点。
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            var custom = new ComboBoxItem { Content = $"{value}（当前配置）", Tag = value };
+            comboBox.Items.Add(custom);
+            comboBox.SelectedItem = custom;
+            return;
+        }
+
         comboBox.SelectedIndex = 0;
     }
 

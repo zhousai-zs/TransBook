@@ -5,7 +5,8 @@ namespace TransBook.Services;
 
 internal static class AtomicFileWriter
 {
-    internal static void WriteAllText(string targetPath, string content)
+    /// <param name="createBackup">是否把旧文件保留为 <c>.bak</c>。加密迁移时应传 false，避免明文残留。</param>
+    internal static void WriteAllText(string targetPath, string content, bool createBackup = true)
     {
         var directory = Path.GetDirectoryName(targetPath)!;
         Directory.CreateDirectory(directory);
@@ -28,7 +29,7 @@ internal static class AtomicFileWriter
 
             if (File.Exists(targetPath))
             {
-                File.Replace(tempPath, targetPath, targetPath + ".bak");
+                File.Replace(tempPath, targetPath, createBackup ? targetPath + ".bak" : null);
             }
             else
             {
