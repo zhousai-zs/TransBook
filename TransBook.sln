@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{0849FC54-B552-45C4-91BA-A15A44DF80F5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TransBook", "src\TransBook\TransBook.csproj", "{3B21049C-CEBC-49DD-807A-473378E86A83}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{595AB33B-983B-4CCA-9AC8-EBA0B889767F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TransBook.Tests", "tests\TransBook.Tests\TransBook.Tests.csproj", "{75B63FC1-1C1C-41FD-BD94-5581C5DC36CB}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3B21049C-CEBC-49DD-807A-473378E86A83}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3B21049C-CEBC-49DD-807A-473378E86A83}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3B21049C-CEBC-49DD-807A-473378E86A83}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3B21049C-CEBC-49DD-807A-473378E86A83}.Release|Any CPU.Build.0 = Release|Any CPU
+		{75B63FC1-1C1C-41FD-BD94-5581C5DC36CB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{75B63FC1-1C1C-41FD-BD94-5581C5DC36CB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{75B63FC1-1C1C-41FD-BD94-5581C5DC36CB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{75B63FC1-1C1C-41FD-BD94-5581C5DC36CB}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3B21049C-CEBC-49DD-807A-473378E86A83} = {0849FC54-B552-45C4-91BA-A15A44DF80F5}
+		{75B63FC1-1C1C-41FD-BD94-5581C5DC36CB} = {595AB33B-983B-4CCA-9AC8-EBA0B889767F}
+	EndGlobalSection
+EndGlobal
