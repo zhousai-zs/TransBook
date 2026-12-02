@@ -12,11 +12,18 @@
         ShowInTaskbar="False"
         Topmost="True"
         WindowStyle="None"
-        AllowsTransparency="True"
-        Background="Transparent"
+        AllowsTransparency="False"
+        Background="#FFFFFF"
         FontFamily="Microsoft YaHei UI, Segoe UI"
         UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="52"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
     <Window.Resources>
         <SolidColorBrush x:Key="AccentBrush" Color="#2F6FED" />
         <SolidColorBrush x:Key="TextBrush" Color="#1F2329" />
@@ -109,18 +116,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid>
-    <Border x:Name="RootBorder"
-            Margin="18"
-            Background="#FFFFFF"
-            CornerRadius="16"
-            BorderBrush="#E6E8EC"
-            BorderThickness="1">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="28" ShadowDepth="0" Opacity="0.22" />
-        </Border.Effect>
-
-        <Grid Margin="22,16,22,16">
+    <Grid Margin="24,16,22,16">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -130,22 +126,9 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- 标题栏（可拖动） -->
+            <!-- 标题栏（系统拖动） -->
             <Grid Grid.Row="0"
                   Margin="0,0,0,12">
-                <Thumb x:Name="HeaderDragThumb"
-                       Background="Transparent"
-                       Cursor="SizeAll"
-                       Focusable="False"
-                       FocusVisualStyle="{x:Null}"
-                       IsTabStop="False"
-                       DragDelta="HeaderDragThumb_DragDelta">
-                    <Thumb.Template>
-                        <ControlTemplate TargetType="Thumb">
-                            <Border Background="Transparent" />
-                        </ControlTemplate>
-                    </Thumb.Template>
-                </Thumb>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
                     <Ellipse Width="10" Height="10" Fill="{StaticResource AccentBrush}" Margin="0,0,8,0" />
                     <TextBlock Text="TransBook" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
@@ -153,8 +136,11 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button x:Name="VocabButton" Content="生词本 · 0" Style="{StaticResource PillButton}"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
                             Click="VocabButton_Click" ToolTip="查看和修改生词本" />
-                    <Button Content="✕" Style="{StaticResource LinkButton}" Margin="4,0,0,0" Click="CloseButton_Click" ToolTip="隐藏 (Esc)" />
+                    <Button Content="✕" Style="{StaticResource LinkButton}" Margin="4,0,0,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="CloseButton_Click" ToolTip="隐藏 (Esc)" />
                 </StackPanel>
             </Grid>
 
@@ -269,35 +255,5 @@
 
             <TextBlock Grid.Row="5" x:Name="StatusText" Margin="0,10,0,0" FontSize="12"
                        Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
-        </Grid>
-    </Border>
-
-        <!-- 鼠标调整窗口大小的透明热区 -->
-        <Grid Margin="18">
-            <Thumb Width="6" HorizontalAlignment="Left" Background="Transparent" Focusable="False" Cursor="SizeWE"
-                   DragDelta="ResizeLeft" />
-            <Thumb Width="6" HorizontalAlignment="Right" Background="Transparent" Focusable="False" Cursor="SizeWE"
-                   DragDelta="ResizeRight" />
-            <Thumb Height="6" VerticalAlignment="Top" Background="Transparent" Focusable="False" Cursor="SizeNS"
-                   DragDelta="ResizeTop" />
-            <Thumb Height="6" VerticalAlignment="Bottom" Background="Transparent" Focusable="False" Cursor="SizeNS"
-                   DragDelta="ResizeBottom" />
-            <Thumb Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
-                   Background="Transparent" Focusable="False" Cursor="SizeNWSE" DragDelta="ResizeTopLeft" />
-            <Thumb Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
-                   Background="Transparent" Focusable="False" Cursor="SizeNESW" DragDelta="ResizeTopRight" />
-            <Thumb Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                   Background="Transparent" Focusable="False" Cursor="SizeNESW" DragDelta="ResizeBottomLeft" />
-            <Thumb Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                   Background="Transparent" Focusable="False" Cursor="SizeNWSE" DragDelta="ResizeBottomRight" />
-            <Path Data="M 0 11 L 11 0 L 11 11 Z"
-                  Fill="#C9D1DE"
-                  Width="11"
-                  Height="11"
-                  HorizontalAlignment="Right"
-                  VerticalAlignment="Bottom"
-                  Margin="0,0,3,3"
-                  IsHitTestVisible="False" />
-        </Grid>
     </Grid>
 </Window>
