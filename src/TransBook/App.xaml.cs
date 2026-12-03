@@ -53,6 +53,26 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        // 只验证主窗口 XAML 能正常加载，不显示窗口、不抢热键。
+        if (e.Args.Contains("--check-ui", StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var probe = new MainWindow();
+                new WindowInteropHelper(probe).EnsureHandle();
+                probe.AllowClose = true;
+                probe.Close();
+                LogService.Info("自检：主窗口 XAML 加载成功。");
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("自检：主窗口 XAML 加载失败。", ex);
+            }
+
+            Shutdown();
+            return;
+        }
+
         _singleInstance = new SingleInstanceService();
         if (!_singleInstance.TryAcquire())
         {
@@ -97,6 +117,7 @@ public partial class App : System.Windows.Application
         _mainWindow.InitializeRuntime(_configStore, _translationService, _vocabStore, _categoryStore);
         _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();
         _mainWindow.VocabManagerRequested += (_, _) => ShowVocabManager();
+        _mainWindow.SettingsRequested += (_, _) => ShowSettings();
         new WindowInteropHelper(_mainWindow).EnsureHandle();
 
         if (!_mainWindow.InitializeHotkey(_configStore.Config.Hotkey, out var hotkeyError))

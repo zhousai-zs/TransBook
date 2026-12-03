@@ -180,9 +180,35 @@
             </Grid>
 
             <!-- 结果区 -->
-            <ScrollViewer Grid.Row="2" Margin="0,14,0,0" VerticalScrollBarVisibility="Auto"
-                          Focusable="False" FocusVisualStyle="{x:Null}">
-                <StackPanel>
+            <Grid Grid.Row="2" Margin="0,14,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 当前来源 + 换源入口 -->
+                <Grid x:Name="SourceBar" Grid.Row="0" Margin="0,0,0,10" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="来源" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                        <Border Background="#EEF3FF" CornerRadius="6" Padding="7,2" Margin="6,0,0,0">
+                            <TextBlock x:Name="SourceText" FontSize="11.5"
+                                       Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" />
+                        </Border>
+                    </StackPanel>
+                    <Button x:Name="ReswitchButton" Grid.Column="1" Content="⇄ 换源重译"
+                            Style="{StaticResource PillButton}"
+                            VerticalAlignment="Center"
+                            Click="ReswitchButton_Click"
+                            ToolTip="用其他翻译源重新翻译当前内容" />
+                </Grid>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                              Focusable="False" FocusVisualStyle="{x:Null}">
+                    <StackPanel>
                     <TextBlock x:Name="EmptyHint"
                                Text="输入单词或短语，或选中文本后按 Ctrl+Q"
                                Margin="0,24,0,0"
@@ -215,8 +241,9 @@
                                TextWrapping="Wrap"
                                Foreground="{StaticResource TextBrush}"
                                Visibility="Collapsed" />
-                </StackPanel>
-            </ScrollViewer>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
 
             <!-- 释义编辑：固定在结果区下方，不随结果滚动 -->
             <StackPanel x:Name="MeaningPanel" Grid.Row="3" Margin="0,12,0,0" Visibility="Collapsed">

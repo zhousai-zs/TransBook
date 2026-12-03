@@ -32,6 +32,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _currentQueryCts;
     private int _queryVersion;
     private bool _captureInProgress;
+    private TranslationSource _lastSource = TranslationSource.Auto;
 
     public MainWindow()
     {
@@ -50,6 +51,8 @@ public partial class MainWindow : Window
     internal event EventHandler? ToggleRequested;
 
     internal event EventHandler? VocabManagerRequested;
+
+    internal event EventHandler? SettingsRequested;
 
     internal string LastText { get; private set; } = string.Empty;
 
@@ -270,7 +273,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task QueryAsync(string text, CancellationToken cancellationToken)
+    private async Task QueryAsync(
+        string text,
+        CancellationToken cancellationToken,
+        TranslationSource requestedSource = TranslationSource.Auto)
     {
         if (_configStore is null || _translator is null)
         {
@@ -309,7 +315,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var result = await _translator.TranslateAsync(text, _configStore.Config, queryCts.Token);
+            var result = await _translator.TranslateAsync(text, _configStore.Config, queryCts.Token, requestedSource);
 
             if (version != _queryVersion)
             {
@@ -323,6 +329,9 @@ public partial class MainWindow : Window
             }
 
             RenderResult(text, result);
+            _lastSource = result.Source;
+            SourceText.Text = DescribeSource(result.Source);
+            SourceBar.Visibility = Visibility.Visible;
             var canSave = kind is TextKind.Word or TextKind.Phrase;
             HasSuccessfulQuery = canSave;
             UpdateSavedBadge();
@@ -380,6 +389,8 @@ public partial class MainWindow : Window
         ResultText.Visibility = Visibility.Collapsed;
         MeaningPanel.Visibility = Visibility.Collapsed;
         MeaningBox.Text = string.Empty;
+        SourceBar.Visibility = Visibility.Collapsed;
+        _lastSource = TranslationSource.Auto;
     }
 
     private void RenderResult(string text, TranslationResult result)
@@ -592,6 +603,175 @@ public partial class MainWindow : Window
             }
         };
         return player;
+    }
+
+    private void ReswitchButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = BuildSourceMenu();
+        menu.PlacementTarget = ReswitchButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.HorizontalOffset = -120;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>换源菜单：列出四种来源，当前来源打勾，未配置凭据的引擎置灰。</summary>
+    private ContextMenu BuildSourceMenu()
+    {
+        var menu = new ContextMenu { MinWidth = 250, FontSize = 13 };
+        var config = _configStore?.Config;
+        if (config is null)
+        {
+            return menu;
+        }
+
+        var offlineCount = _translator?.OfflineEntryCount ?? 0;
+        AddSourceItem(
+            menu,
+            "内置离线词典",
+            "本地 · 零延迟",
+            TranslationSource.Offline,
+            offlineCount > 0);
+        AddSourceItem(
+            menu,
+            "百度翻译",
+            "在线 · 按字符计费",
+            TranslationSource.Baidu,
+            config.BaiduAppId.Length > 0 && (config.BaiduApiKey.Length > 0 || config.BaiduAppKey.Length > 0));
+        AddSourceItem(
+            menu,
+            $"PackyAPI · {config.PackyModel}",
+            "在线 · 按 token 计费",
+            TranslationSource.PackyApi,
+            config.PackyApiKey.Length > 0);
+        AddSourceItem(
+            menu,
+            $"DeepSeek · {config.DeepSeekModel}",
+            "在线 · 按 token 计费",
+            TranslationSource.DeepSeek,
+            config.DeepSeekApiKey.Length > 0);
+
+        menu.Items.Add(new Separator());
+
+        var setDefault = new MenuItem
+        {
+            Header = "把当前来源设为默认",
+            ToolTip = "写入设置，下次翻译默认使用该来源",
+            IsEnabled = _lastSource != TranslationSource.Auto
+        };
+        setDefault.Click += (_, _) => SetCurrentSourceAsDefault();
+        menu.Items.Add(setDefault);
+
+        var openSettings = new MenuItem { Header = "打开设置…" };
+        openSettings.Click += (_, _) => SettingsRequested?.Invoke(this, EventArgs.Empty);
+        menu.Items.Add(openSettings);
+
+        return menu;
+    }
+
+    private void AddSourceItem(
+        ContextMenu menu,
+        string title,
+        string hint,
+        TranslationSource source,
+        bool enabled)
+    {
+        var header = new StackPanel();
+        header.Children.Add(new TextBlock { Text = title, FontSize = 13 });
+        header.Children.Add(new TextBlock
+        {
+            Text = enabled ? hint : "未配置，去设置里填写",
+            FontSize = 11,
+            Foreground = _mutedBrush,
+            Margin = new Thickness(0, 2, 0, 0)
+        });
+
+        var item = new MenuItem
+        {
+            Header = header,
+            IsCheckable = true,
+            IsChecked = _lastSource == source,
+            IsEnabled = enabled
+        };
+        item.Click += async (_, _) => await RetranslateWithAsync(source);
+        menu.Items.Add(item);
+    }
+
+    /// <summary>用指定来源重译当前内容，不改变全局设置。</summary>
+    private async Task RetranslateWithAsync(TranslationSource source)
+    {
+        var text = QueryInput.Text.Trim();
+        if (text.Length == 0)
+        {
+            text = LastText;
+        }
+
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        if (source == TranslationSource.Offline && _translator is not null &&
+            !_translator.HasOfflineEntry(text))
+        {
+            StatusText.Text = TextClassifier.Classify(text) == TextKind.Word
+                ? $"内置离线词典没有收录 “{text}”，换在线来源试试。"
+                : "内置离线词典只收录单词，短语和句子需要在线翻译。";
+            return;
+        }
+
+        await QueryAsync(text, CancellationToken.None, source);
+    }
+
+    private void SetCurrentSourceAsDefault()
+    {
+        if (_configStore is null)
+        {
+            return;
+        }
+
+        var config = _configStore.Config;
+        switch (_lastSource)
+        {
+            case TranslationSource.Offline:
+                config.PreferOfflineDictionary = true;
+                break;
+            case TranslationSource.Baidu:
+            case TranslationSource.PackyApi:
+            case TranslationSource.DeepSeek:
+                config.PreferOfflineDictionary = false;
+                config.TranslationEngine = _lastSource switch
+                {
+                    TranslationSource.PackyApi => "packy",
+                    TranslationSource.DeepSeek => "deepseek",
+                    _ => "baidu"
+                };
+                break;
+            default:
+                return;
+        }
+
+        try
+        {
+            _configStore.Save();
+            StatusText.Text = $"已把「{DescribeSource(_lastSource)}」设为默认翻译来源。";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "设置保存失败，请检查配置文件是否被占用。";
+        }
+    }
+
+    private string DescribeSource(TranslationSource source)
+    {
+        var config = _configStore?.Config;
+        return source switch
+        {
+            TranslationSource.Offline => "内置离线词典",
+            TranslationSource.Baidu => "百度翻译",
+            TranslationSource.PackyApi => config is null ? "PackyAPI" : $"PackyAPI · {config.PackyModel}",
+            TranslationSource.DeepSeek => config is null ? "DeepSeek" : $"DeepSeek · {config.DeepSeekModel}",
+            _ => "按设置"
+        };
     }
 
     private IntPtr WindowMessageHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)

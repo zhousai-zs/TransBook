@@ -61,6 +61,9 @@ internal sealed class TranslationService
     /// <summary>内置离线词典的词条数，供设置页展示。</summary>
     internal int OfflineEntryCount => _offline.Count;
 
+    /// <summary>判断内置词典是否收录该词，用于换源前的快速提示。</summary>
+    internal bool HasOfflineEntry(string? text) => _offline.Lookup(text) is not null;
+
     internal static TranslationEngineKind ParseEngine(string? value)    {
         return value?.ToLowerInvariant() switch
         {
@@ -70,28 +73,46 @@ internal sealed class TranslationService
         };
     }
 
+    /// <param name="requestedSource">本次显式指定的翻译源；<see cref="TranslationSource.Auto"/> 表示按配置决定。</param>
     internal async Task<TranslationResult> TranslateAsync(
         string text,
         AppConfig config,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TranslationSource requestedSource = TranslationSource.Auto)
     {
         if (TextClassifier.Classify(text) == TextKind.Unsupported)
         {
             return TranslationResultExtensions.Failure("目前只支持英文内容，请选中英文后再试。");
         }
 
-        var engine = ParseEngine(config.TranslationEngine);
+        var kind = TextClassifier.Classify(text);
+
+        // 用户明确要求离线词典：只查本地，没收录就直说，不偷偷联网。
+        if (requestedSource == TranslationSource.Offline)
+        {
+            var localEntry = _offline.Lookup(text);
+            return localEntry is not null
+                ? BuildOfflineResult(localEntry, fellBack: false)
+                : TranslationResultExtensions.Failure($"内置离线词典没有收录 “{text.Trim()}”，可换其他源重译。");
+        }
+
+        var engine = requestedSource switch
+        {
+            TranslationSource.Baidu => TranslationEngineKind.Baidu,
+            TranslationSource.PackyApi => TranslationEngineKind.PackyApi,
+            TranslationSource.DeepSeek => TranslationEngineKind.DeepSeek,
+            _ => ParseEngine(config.TranslationEngine)
+        };
+
         var cacheKey = BuildCacheKey(engine, config, text);
         var cached = _cache.TryGet(cacheKey);
         if (cached is not null)
         {
-            return cached;
+            return cached with { Source = ToTranslationSource(engine) };
         }
 
-        var kind = TextClassifier.Classify(text);
-
         // 用户选择「优先离线」时，单词直接走内置词典：零延迟、零额度消耗。
-        if (config.PreferOfflineDictionary && kind == TextKind.Word)
+        if (requestedSource == TranslationSource.Auto && config.PreferOfflineDictionary && kind == TextKind.Word)
         {
             var local = _offline.Lookup(text);
             if (local is not null)
@@ -104,11 +125,13 @@ internal sealed class TranslationService
         if (engine != TranslationEngineKind.Baidu)
         {
             var llmResult = await TryTranslateWithLlmAsync(text, engine, config, cancellationToken);
-            result = llmResult ?? await TranslateWithBaiduAsync(text, config, cancellationToken);
+            result = llmResult is not null
+                ? llmResult with { Source = ToTranslationSource(engine) }
+                : (await TranslateWithBaiduAsync(text, config, cancellationToken)) with { Source = TranslationSource.Baidu };
         }
         else
         {
-            result = await TranslateWithBaiduAsync(text, config, cancellationToken);
+            result = (await TranslateWithBaiduAsync(text, config, cancellationToken)) with { Source = TranslationSource.Baidu };
         }
 
         if (result.Succeeded)
@@ -128,6 +151,16 @@ internal sealed class TranslationService
         }
 
         return result;
+    }
+
+    private static TranslationSource ToTranslationSource(TranslationEngineKind engine)
+    {
+        return engine switch
+        {
+            TranslationEngineKind.PackyApi => TranslationSource.PackyApi,
+            TranslationEngineKind.DeepSeek => TranslationSource.DeepSeek,
+            _ => TranslationSource.Baidu
+        };
     }
 
     private static TranslationResult BuildOfflineResult(WordDetails details, bool fellBack)
@@ -150,7 +183,8 @@ internal sealed class TranslationService
         return TranslationResultExtensions.Success(
             string.Join(Environment.NewLine, lines),
             details: details,
-            warning: warning);
+            warning: warning,
+            source: TranslationSource.Offline);
     }
 
     private static string BuildCacheKey(TranslationEngineKind engine, AppConfig config, string text)
