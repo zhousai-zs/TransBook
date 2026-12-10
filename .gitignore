@@ -29,3 +29,6 @@ cache.json
 # OS files
 Thumbs.db
 Desktop.ini
+
+# 调试截图（无扩展名，误提交）
+/vocab
