@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using TransBook.Models;
 using TransBook.Services;
 using MessageBox = System.Windows.MessageBox;
@@ -22,6 +23,7 @@ public partial class VocabWindow : Window
 
     private readonly VocabStore _vocabStore;
     private readonly CategoryStore _categoryStore;
+    private readonly DispatcherTimer _searchTimer;
     private string? _selectedWord;
     private string? _selectedCategory;
     private VocabEntry? _lastDeleted;
@@ -31,6 +33,23 @@ public partial class VocabWindow : Window
         _vocabStore = vocabStore;
         _categoryStore = categoryStore;
         InitializeComponent();
+
+        // 词条多的时候逐字符刷新会明显卡顿，输入停顿 150ms 再过滤。
+        var searchTimer = new DispatcherTimer(
+            TimeSpan.FromMilliseconds(150),
+            DispatcherPriority.Background,
+            (_, _) => { },
+            Dispatcher)
+        {
+            IsEnabled = false
+        };
+        searchTimer.Tick += (_, _) =>
+        {
+            searchTimer.Stop();
+            RefreshList();
+        };
+        _searchTimer = searchTimer;
+
         CategoryBox.ItemsSource = categoryStore.Categories;
         InitializeFilters();
         RefreshList();
@@ -92,7 +111,7 @@ public partial class VocabWindow : Window
             {
                 Word = entry.Word,
                 Meaning = entry.Meaning,
-                MeaningPreview = entry.Meaning.Replace("\r", " ").Replace("\n", "；"),
+                MeaningPreview = BuildPreview(entry.Meaning),
                 Category = entry.Category,
                 Hits = entry.Hits,
                 LastSeenText = entry.LastSeen.ToLocalTime().ToString("yyyy-MM-dd")
@@ -111,7 +130,36 @@ public partial class VocabWindow : Window
             : "还没有生词。查词后点击「保存生词」就会出现在这里。";
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshList();
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _searchTimer.Stop();
+        _searchTimer.Start();
+    }
+
+    /// <summary>把多行释义压成一行做列表预览，顺手清掉多余空白。</summary>
+    private static string BuildPreview(string meaning)
+    {
+        var single = meaning
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Replace("\n", "；", StringComparison.Ordinal);
+        while (single.Contains("  ", StringComparison.Ordinal))
+        {
+            single = single.Replace("  ", " ", StringComparison.Ordinal);
+        }
+
+        return single.Trim();
+    }
+
+    private void ExportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        ExportService.ExportWithDialog(this, ExportFormat.Csv, _vocabStore);
+    }
+
+    private void ExportJson_Click(object sender, RoutedEventArgs e)
+    {
+        ExportService.ExportWithDialog(this, ExportFormat.Json, _vocabStore);
+    }
 
     private void EntryList_SizeChanged(object sender, SizeChangedEventArgs e)
     {

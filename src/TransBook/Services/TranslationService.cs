@@ -124,10 +124,21 @@ internal sealed class TranslationService
         TranslationResult result;
         if (engine != TranslationEngineKind.Baidu)
         {
-            var llmResult = await TryTranslateWithLlmAsync(text, engine, config, cancellationToken);
-            result = llmResult is not null
-                ? llmResult with { Source = ToTranslationSource(engine) }
-                : (await TranslateWithBaiduAsync(text, config, cancellationToken)) with { Source = TranslationSource.Baidu };
+            var (llmResult, llmError) = await TryTranslateWithLlmAsync(text, engine, config, cancellationToken);
+            if (llmResult is not null)
+            {
+                result = llmResult with { Source = ToTranslationSource(engine) };
+            }
+            else
+            {
+                // 回退必须让用户看见：否则界面上只显示「百度翻译」，看起来像模型配置没生效。
+                var baiduResult = (await TranslateWithBaiduAsync(text, config, cancellationToken))
+                    with { Source = TranslationSource.Baidu };
+                var reason = string.IsNullOrWhiteSpace(llmError) ? "大模型没有返回可用结果" : llmError.Trim();
+                result = baiduResult.Succeeded
+                    ? baiduResult with { Warning = $"大模型翻译不可用（{reason}），已回退百度翻译" }
+                    : baiduResult;
+            }
         }
         else
         {
@@ -201,7 +212,7 @@ internal sealed class TranslationService
         return $"{engine}|{model}|{normalized}";
     }
 
-    private async Task<TranslationResult?> TryTranslateWithLlmAsync(
+    private async Task<(TranslationResult? Result, string Error)> TryTranslateWithLlmAsync(
         string text,
         TranslationEngineKind engine,
         AppConfig config,
@@ -219,8 +230,8 @@ internal sealed class TranslationService
                 provider, baseUrl, model, apiKey,
                 SentenceInstructions, text, jsonOutput: false, cancellationToken);
             return result.Succeeded && result.Text.Trim().Length > 0
-                ? TranslationResultExtensions.Success(result.Text.Trim())
-                : null;
+                ? (TranslationResultExtensions.Success(result.Text.Trim()), string.Empty)
+                : (null, result.ErrorMessage);
         }
 
         var dictionary = await LookupWordAsync(text, cancellationToken);
@@ -230,10 +241,13 @@ internal sealed class TranslationService
             WordInstructions, prompt, jsonOutput: true, cancellationToken);
         if (!completion.Succeeded)
         {
-            return null;
+            return (null, completion.ErrorMessage);
         }
 
-        return TryBuildLlmWordResult(text, completion.Text, dictionary);
+        var parsed = TryBuildLlmWordResult(text, completion.Text, dictionary);
+        return parsed is not null
+            ? (parsed, string.Empty)
+            : (null, "模型返回的 JSON 无法解析");
     }
 
     internal static TranslationResult? TryBuildLlmWordResult(

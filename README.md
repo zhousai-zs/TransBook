@@ -119,6 +119,7 @@ python tools/build-dict.py ecdict.csv src/TransBook/Resources/ecdict.bin
 | `vocab.jsonl` | 生词本，一行一个 JSON 词条 |
 | `categories.json` | 分类数组 |
 | `cache.json` | 翻译缓存，可删除以强制刷新 |
+| `audio/` | 发音音频缓存（最多 300 个文件），可随时删除 |
 | `logs/` | 运行日志，按天分文件，保留 7 天，单文件超过 1MB 滚动 |
 | `*.bak` | 上一次成功写入前的备份 |
 | `vocab.jsonl.corrupt-*.bak` | 词库有损坏行时自动生成的整份备份 |
@@ -161,6 +162,15 @@ CI（GitHub Actions）在每次 push 和 PR 时执行同样的步骤，并以 `-
 ```bash
 TransBook.exe --check-dict
 # 日志应出现：自检：离线词典 57800 条；significant=重要的, 有效的, ...
+
+TransBook.exe --check-ui
+# 日志应出现：主窗口 / 设置窗口 / 生词本窗口 XAML 加载成功
+
+TransBook.exe --check-audio hello
+# 真实下载并播放一次发音，日志会写 RemoteAudio / SystemSpeech / Failed
+
+TransBook.exe --check-shot D:\tmp\shots
+# 把三个窗口离屏渲染成 PNG，用来确认改样式后布局没被改坏
 ```
 
 运行开发版：
@@ -182,11 +192,15 @@ dotnet publish src/TransBook/TransBook.csproj -c Release -r win-x64 --self-conta
 | 问题 | 处理 |
 |---|---|
 | 按热键无响应 | 检查托盘是否运行、热键是否被占用；从托盘打开设置修改热键 |
+| 点「读音」没声音 | 在线音频下载失败时会自动改用系统朗读，状态栏会说明；完全没声音说明系统语音组件缺失，可运行 `TransBook.exe --check-audio hello` 看日志 |
+| 点「导出」没反应 | 导出成功/失败都会弹窗（含文件路径，可直接打开所在文件夹）；取消对话框不会有提示，属正常 |
 | 提示未配置凭据 | 同时填写百度 AppID 和 AppKey |
 | 提示凭据或签名无效 | 核对控制台凭据，不要填入空格或其他平台 Key |
+| 提示「大模型翻译不可用，已回退百度翻译」 | 模型名或 Key 分组不可用，在设置页「获取模型」重新选择，或检查账户额度 |
 | 请求超时/网络失败 | 检查网络后手动重试；工具不会自动重试 |
 | 未抓取选中文本 | 手动复制后唤起，或直接输入；检查目标程序权限 |
 | 无法保存生词 | 检查提示、文件占用；词库有损坏行时会提示已生成 `.corrupt-*.bak` 备份 |
+| 配置损坏无法启动 | 自动备份为 `config.json.corrupt-*.bak` 并用默认配置启动，重新填一次凭据即可 |
 | 第二次启动没有新窗口 | 工具是单实例，会唤醒已有窗口；热键和配置都在托盘菜单里 |
 
 ## 项目结构

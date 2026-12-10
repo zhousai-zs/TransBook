@@ -53,22 +53,26 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        // 只验证主窗口 XAML 能正常加载，不显示窗口、不抢热键。
+        // 只验证窗口 XAML 能正常加载，不显示窗口、不抢热键。
         if (e.Args.Contains("--check-ui", StringComparer.OrdinalIgnoreCase))
         {
-            try
-            {
-                var probe = new MainWindow();
-                new WindowInteropHelper(probe).EnsureHandle();
-                probe.AllowClose = true;
-                probe.Close();
-                LogService.Info("自检：主窗口 XAML 加载成功。");
-            }
-            catch (Exception ex)
-            {
-                LogService.Error("自检：主窗口 XAML 加载失败。", ex);
-            }
+            RunUiSelfCheck();
+            Shutdown();
+            return;
+        }
 
+        // 发音链路自检：下载音频 → 本地播放 → 失败回退系统朗读，全程写入日志。
+        if (e.Args.Contains("--check-audio", StringComparer.OrdinalIgnoreCase))
+        {
+            RunAudioSelfCheck(e.Args);
+            Shutdown();
+            return;
+        }
+
+        // UI 截图自检：把三个窗口离屏渲染成 PNG，用于确认布局没有被改坏。
+        if (e.Args.Contains("--check-shot", StringComparer.OrdinalIgnoreCase))
+        {
+            RunScreenshotSelfCheck(e.Args);
             Shutdown();
             return;
         }
@@ -114,7 +118,7 @@ public partial class App : System.Windows.Application
         _translationService = new TranslationService(
             _dictionary, _translator, _llmClient, _cacheStore!, _offlineDictionary);
         _mainWindow = new MainWindow();
-        _mainWindow.InitializeRuntime(_configStore, _translationService, _vocabStore, _categoryStore);
+        _mainWindow.InitializeRuntime(_configStore, _translationService, _vocabStore, _categoryStore, _dataDirectory);
         _mainWindow.ToggleRequested += (_, _) => _ = ToggleMainWindowAsync();
         _mainWindow.VocabManagerRequested += (_, _) => ShowVocabManager();
         _mainWindow.SettingsRequested += (_, _) => ShowSettings();
@@ -149,6 +153,215 @@ public partial class App : System.Windows.Application
                 // 开机启动失败不阻止翻译和生词记录，用户可在设置页重试。
             }
         }
+    }
+
+    /// <summary>三个窗口逐个实例化但不显示，确认 XAML、样式资源和事件绑定都能正常加载。</summary>
+    private void RunUiSelfCheck()
+    {
+        TranslationCacheStore? cache = null;
+        try
+        {
+            var configStore = ConfigStore.Load(Path.Combine(_dataDirectory!, "config.json"));
+            var vocabStore = VocabStore.Load(Path.Combine(_dataDirectory!, "vocab.jsonl"));
+            var categoryStore = CategoryStore.Load(Path.Combine(_dataDirectory!, "categories.json"));
+            cache = TranslationCacheStore.Load(Path.Combine(Path.GetTempPath(), $"transbook-check-{Guid.NewGuid():N}.json"));
+            using var dictionary = new DictionaryService();
+            using var baidu = new BaiduTranslateService();
+            using var llm = new OpenAiCompatibleClient();
+            var translation = new TranslationService(dictionary, baidu, llm, cache, new OfflineDictionaryService());
+
+            var main = new MainWindow();
+            main.InitializeRuntime(configStore, translation, vocabStore, categoryStore, _dataDirectory!);
+            new WindowInteropHelper(main).EnsureHandle();
+            main.AllowClose = true;
+            main.Close();
+            LogService.Info("自检：主窗口 XAML 加载成功。");
+
+            var settings = new SettingsWindow(
+                configStore,
+                categoryStore,
+                vocabStore,
+                llm,
+                translation,
+                _ => (true, string.Empty),
+                () => { });
+            new WindowInteropHelper(settings).EnsureHandle();
+            settings.Close();
+            LogService.Info("自检：设置窗口 XAML 加载成功。");
+
+            var vocab = new VocabWindow(vocabStore, categoryStore);
+            new WindowInteropHelper(vocab).EnsureHandle();
+            vocab.Close();
+            LogService.Info($"自检：生词本窗口 XAML 加载成功（{vocabStore.Entries.Count} 个词条）。");
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("自检：窗口 XAML 加载失败。", ex);
+        }
+        finally
+        {
+            cache?.Dispose();
+        }
+    }
+
+    /// <summary>把三个窗口离屏渲染成 PNG，用于快速确认布局没有被改坏。</summary>
+    private void RunScreenshotSelfCheck(string[] args)
+    {
+        var index = Array.FindIndex(args, arg => string.Equals(arg, "--check-shot", StringComparison.OrdinalIgnoreCase));
+        var outputDirectory = index >= 0 && index + 1 < args.Length && !args[index + 1].StartsWith("--", StringComparison.Ordinal)
+            ? args[index + 1]
+            : Path.Combine(Path.GetTempPath(), "TransBook-shots");
+
+        TranslationCacheStore? cache = null;
+        var windows = new List<Window>();
+        try
+        {
+            Directory.CreateDirectory(outputDirectory);
+            var configStore = ConfigStore.Load(Path.Combine(_dataDirectory!, "config.json"));
+            var vocabStore = VocabStore.Load(Path.Combine(_dataDirectory!, "vocab.jsonl"));
+            var categoryStore = CategoryStore.Load(Path.Combine(_dataDirectory!, "categories.json"));
+            cache = TranslationCacheStore.Load(Path.Combine(Path.GetTempPath(), $"transbook-shot-{Guid.NewGuid():N}.json"));
+            using var dictionary = new DictionaryService();
+            using var baidu = new BaiduTranslateService();
+            using var llm = new OpenAiCompatibleClient();
+            var translation = new TranslationService(dictionary, baidu, llm, cache, new OfflineDictionaryService());
+
+            var main = new MainWindow();
+            main.InitializeRuntime(configStore, translation, vocabStore, categoryStore, _dataDirectory!);
+            var settings = new SettingsWindow(
+                configStore, categoryStore, vocabStore, llm, translation,
+                _ => (true, string.Empty), () => { });
+            var vocab = new VocabWindow(vocabStore, categoryStore);
+            windows.AddRange(new Window[] { main, settings, vocab });
+
+            var names = new[] { "main", "settings", "vocab" };
+            for (var i = 0; i < windows.Count; i++)
+            {
+                var window = windows[i];
+                window.WindowStartupLocation = WindowStartupLocation.Manual;
+                window.ShowInTaskbar = false;
+                window.Left = -20000;
+                window.Top = -20000;
+                window.Show();
+                window.UpdateLayout();
+
+                // 窗口 Show 之后还要等一次布局和渲染，否则截到的是布局前的尺寸。
+                for (var pass = 0; pass < 3; pass++)
+                {
+                    Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    Thread.Sleep(120);
+                    window.UpdateLayout();
+                }
+
+                var path = Path.Combine(outputDirectory, names[i] + ".png");
+                SaveWindowSnapshot(window, path);
+                LogService.Info($"自检：{names[i]} 截图已保存到 {path}");
+                window.Close();
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("自检：截图失败。", ex);
+        }
+        finally
+        {
+            foreach (var window in windows)
+            {
+                try
+                {
+                    window.Close();
+                }
+                catch (Exception ex) when (ex is InvalidOperationException)
+                {
+                    // 已关闭。
+                }
+            }
+
+            cache?.Dispose();
+        }
+    }
+
+    private static void SaveWindowSnapshot(Window window, string path)
+    {
+        if (window.Content is not FrameworkElement content)
+        {
+            LogService.Error($"自检：窗口没有内容，跳过截图 {window.GetType().Name}。");
+            return;
+        }
+
+        // 直接把根元素渲染到 (0,0) 会带上它的 Margin 偏移，右侧被裁掉一条；
+        // 截图前临时清零，让整块内容落在位图范围内。
+        var margin = content.Margin;
+        content.Margin = new Thickness(0);
+        window.UpdateLayout();
+
+        var width = (int)Math.Ceiling(content.ActualWidth);
+        var height = (int)Math.Ceiling(content.ActualHeight);
+        if (width < 1 || height < 1)
+        {
+            content.Margin = margin;
+            LogService.Error($"自检：窗口内容尺寸异常，跳过截图 {window.GetType().Name}。");
+            return;
+        }
+
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+            width, height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bitmap.Render(content);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using (var stream = File.Create(path))
+        {
+            encoder.Save(stream);
+        }
+
+        content.Margin = margin;
+        window.UpdateLayout();
+    }
+
+    /// <summary>发音链路自检：真的下载一次音频并尝试本地播放，结果写进日志。</summary>
+    private void RunAudioSelfCheck(string[] args)
+    {
+        var index = Array.FindIndex(args, arg => string.Equals(arg, "--check-audio", StringComparison.OrdinalIgnoreCase));
+        var word = index >= 0 && index + 1 < args.Length && !args[index + 1].StartsWith("--", StringComparison.Ordinal)
+            ? args[index + 1]
+            : "hello";
+
+        var audio = new AudioPlaybackService(Path.Combine(_dataDirectory!, "audio"));
+        var frame = new DispatcherFrame();
+        var finished = false;
+        var timer = new DispatcherTimer(
+            TimeSpan.FromSeconds(20),
+            DispatcherPriority.Normal,
+            (_, _) => frame.Continue = false,
+            Dispatcher.CurrentDispatcher);
+
+        Dispatcher.InvokeAsync(async () =>
+        {
+            try
+            {
+                var result = await audio.PlayAsync(word, null);
+                LogService.Info($"自检：发音 {word} → {result.Outcome} {result.Message}");
+            }
+            catch (Exception ex)
+            {
+                LogService.Error("自检：发音失败。", ex);
+            }
+            finally
+            {
+                finished = true;
+                timer.Stop();
+                frame.Continue = false;
+            }
+        });
+
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        if (!finished)
+        {
+            LogService.Error("自检：发音超时（20 秒）。");
+        }
+
+        audio.Dispose();
     }
 
     /// <summary>兜住所有未处理异常：写日志、提示一次，避免托盘图标无声消失。</summary>

@@ -28,10 +28,11 @@ public partial class MainWindow : Window
     private TranslationService? _translator;
     private VocabStore? _vocabStore;
     private CategoryStore? _categoryStore;
-    private MediaPlayer? _player;
+    private AudioPlaybackService? _audio;
     private CancellationTokenSource? _currentQueryCts;
     private int _queryVersion;
     private bool _captureInProgress;
+    private bool _suppressAutoHide;
     private TranslationSource _lastSource = TranslationSource.Auto;
 
     public MainWindow()
@@ -66,12 +67,14 @@ public partial class MainWindow : Window
         ConfigStore configStore,
         TranslationService translator,
         VocabStore vocabStore,
-        CategoryStore categoryStore)
+        CategoryStore categoryStore,
+        string dataDirectory)
     {
         _configStore = configStore;
         _translator = translator;
         _vocabStore = vocabStore;
         _categoryStore = categoryStore;
+        _audio = new AudioPlaybackService(Path.Combine(dataDirectory, "audio"));
         RestoreWindowBounds();
         RefreshCategories();
         RefreshVocabBadge();
@@ -264,7 +267,8 @@ public partial class MainWindow : Window
     internal void HidePopup()
     {
         SaveWindowBounds();
-        _player?.Stop();
+        _suppressAutoHide = false;
+        _audio?.Stop();
         CancelCurrentQuery();
         SetBusy(false);
         if (IsVisible)
@@ -302,7 +306,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        SaveButton.IsEnabled = true;
+        SaveButton.IsEnabled = false;
         using var queryCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _currentQueryCts = queryCts;
         var version = _queryVersion;
@@ -363,6 +367,19 @@ public partial class MainWindow : Window
             if (canSave)
             {
                 SaveButton.Focus();
+            }
+        }
+        catch (OperationCanceledException) when (queryCts.IsCancellationRequested)
+        {
+            // 用户切换了查询或隐藏了窗口，属于正常流程。
+        }
+        catch (Exception ex)
+        {
+            // 任何意外都不能让 async void 把进程带崩，只提示并记日志。
+            LogService.Error("查询过程发生异常。", ex);
+            if (version == _queryVersion)
+            {
+                StatusText.Text = $"查询失败：{ex.Message}";
             }
         }
         finally
@@ -563,46 +580,46 @@ public partial class MainWindow : Window
         VocabManagerRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    private void SpeakButton_Click(object sender, RoutedEventArgs e)
+    private async void SpeakButton_Click(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(LastSpokenText))
         {
+            StatusText.Text = "没有可朗读的内容。";
             return;
         }
 
-        if (LastAudioUrl is not null)
+        if (_audio is null)
         {
-            try
-            {
-                _player ??= CreatePlayer();
-                _player.Stop();
-                _player.Open(new Uri(LastAudioUrl));
-                _player.Play();
-                return;
-            }
-            catch (Exception ex) when (ex is UriFormatException or System.IO.IOException)
-            {
-                // 词典音频不可用时退回系统朗读。
-            }
+            StatusText.Text = "发音服务尚未初始化。";
+            return;
         }
 
-        if (!PronunciationService.TrySpeak(LastSpokenText))
+        var button = SpeakButton;
+        var originalContent = button.Content;
+        button.IsEnabled = false;
+        button.Content = "🔊 播放中…";
+        try
         {
-            StatusText.Text = "系统朗读不可用，请检查 Windows 语音组件。";
-        }
-    }
-
-    private MediaPlayer CreatePlayer()
-    {
-        var player = new MediaPlayer();
-        player.MediaFailed += (_, _) =>
-        {
-            if (!PronunciationService.TrySpeak(LastSpokenText))
+            var result = await _audio.PlayAsync(LastSpokenText, LastAudioUrl);
+            if (result.Outcome == AudioOutcome.Failed)
             {
-                StatusText.Text = "发音播放失败，系统朗读也不可用。";
+                StatusText.Text = result.Message;
             }
-        };
-        return player;
+            else if (result.Outcome == AudioOutcome.SystemSpeech)
+            {
+                StatusText.Text = "在线音频不可用，已改用系统朗读。";
+            }
+        }
+        catch (Exception ex)
+        {
+            LogService.Error("发音失败。", ex);
+            StatusText.Text = $"发音失败：{ex.Message}";
+        }
+        finally
+        {
+            button.Content = originalContent;
+            button.IsEnabled = true;
+        }
     }
 
     private void ReswitchButton_Click(object sender, RoutedEventArgs e)
@@ -611,6 +628,11 @@ public partial class MainWindow : Window
         menu.PlacementTarget = ReswitchButton;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.HorizontalOffset = -120;
+
+        // 菜单是独立窗口，弹出时主窗口会触发 Deactivated。若不拦住自动隐藏，
+        // 菜单会连同窗口一起消失，表现为「点换源没反应」。
+        _suppressAutoHide = true;
+        menu.Closed += (_, _) => _suppressAutoHide = false;
         menu.IsOpen = true;
     }
 
@@ -823,10 +845,9 @@ public partial class MainWindow : Window
         base.OnDeactivated(e);
 
         var hideOnLostFocus = _configStore?.Config.HideOnLostFocus ?? true;
-        if (IsVisible && !AllowClose && hideOnLostFocus)
+        if (IsVisible && !AllowClose && hideOnLostFocus && !_suppressAutoHide)
         {
             SaveWindowBounds();
-            _player?.Stop();
             CancelCurrentQuery();
             SetBusy(false);
             Hide();
@@ -847,7 +868,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _player?.Close();
+        _audio?.Dispose();
+        _audio = null;
         CancelCurrentQuery();
         _hotkeyManager?.Dispose();
         _windowSource?.RemoveHook(WindowMessageHook);

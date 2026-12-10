@@ -44,7 +44,38 @@ internal sealed class ConfigStore
         }
 
         var json = File.ReadAllText(path);
-        var config = ReadConfig(json);
+        AppConfig config;
+        try
+        {
+            config = ReadConfig(json);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            // 配置损坏时不能让用户完全用不了软件：备份原文件，用默认配置继续启动。
+            var backupPath = path + $".corrupt-{DateTime.Now:yyyyMMddHHmmss}.bak";
+            try
+            {
+                File.Copy(path, backupPath, overwrite: false);
+            }
+            catch (Exception copyError) when (copyError is IOException or UnauthorizedAccessException)
+            {
+                backupPath = path;
+            }
+
+            LogService.Error($"config.json 无法解析，已备份为 {Path.GetFileName(backupPath)}，本次使用默认配置。", ex);
+            var fallback = new ConfigStore(path, new AppConfig());
+            try
+            {
+                fallback.Save(createBackup: false);
+            }
+            catch (Exception saveError) when (saveError is IOException or UnauthorizedAccessException)
+            {
+                // 写不进去也不影响本次启动。
+            }
+
+            return fallback;
+        }
+
         var store = new ConfigStore(path, config);
 
         // 旧版本是明文配置：启动时顺手加密一次，避免用户一直停留在明文状态。

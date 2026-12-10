@@ -275,52 +275,14 @@ public partial class SettingsWindow : Window
 
     private void ExportCsv_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveFileDialog
-        {
-            Title = "导出生词本",
-            Filter = "CSV 文件 (*.csv)|*.csv",
-            FileName = $"TransBook-{DateTime.Now:yyyyMMdd}.csv"
-        };
-
-        if (dialog.ShowDialog(this) != true)
-        {
-            return;
-        }
-
-        try
-        {
-            CsvExportService.Export(dialog.FileName, _vocabStore.Entries);
-            StatusText.Text = "CSV 已导出。";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            StatusText.Text = "CSV 导出失败，请检查目标文件是否被占用。";
-        }
+        ExportService.ExportWithDialog(this, ExportFormat.Csv, _vocabStore);
+        StatusText.Text = "CSV 导出流程已结束。";
     }
 
     private void ExportJson_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveFileDialog
-        {
-            Title = "导出 JSON 备份",
-            Filter = "JSON 备份 (*.json)|*.json",
-            FileName = $"TransBook-backup-{DateTime.Now:yyyyMMdd-HHmm}.json"
-        };
-
-        if (dialog.ShowDialog(this) != true)
-        {
-            return;
-        }
-
-        try
-        {
-            _vocabStore.ExportJson(dialog.FileName);
-            StatusText.Text = $"已导出 {_vocabStore.Entries.Count} 个词条。";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            StatusText.Text = "JSON 导出失败，请检查目标路径是否可写。";
-        }
+        ExportService.ExportWithDialog(this, ExportFormat.Json, _vocabStore);
+        StatusText.Text = "JSON 导出流程已结束。";
     }
 
     private void ImportJson_Click(object sender, RoutedEventArgs e)

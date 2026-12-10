@@ -238,35 +238,52 @@
                               ToolTip="排序方式" />
                 </StackPanel>
             </StackPanel>
-            <Border Grid.Column="1"
-                    Width="320"
-                    Height="38"
-                    VerticalAlignment="Top"
-                    Background="White"
-                    BorderBrush="{StaticResource LineBrush}"
-                    BorderThickness="1"
-                    CornerRadius="10">
-                <Grid>
-                    <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" />
-                    <TextBlock Text="搜索单词、释义或分类"
-                               Margin="13,0,0,0"
-                               FontSize="13"
-                               Foreground="#A3AAB6"
-                               VerticalAlignment="Center"
-                               IsHitTestVisible="False">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+            <Grid Grid.Column="1" Width="320" HorizontalAlignment="Right" VerticalAlignment="Top">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="38" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Border Background="White"
+                        BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10">
+                    <Grid>
+                        <TextBox x:Name="SearchBox" TextChanged="SearchBox_TextChanged" />
+                        <TextBlock Text="搜索单词、释义或分类"
+                                   Margin="13,0,0,0"
+                                   FontSize="13"
+                                   Foreground="#A3AAB6"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="1" Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button Grid.Column="0" Content="导出 CSV" Height="32" FontSize="12"
+                            HorizontalAlignment="Stretch" Style="{StaticResource SecondaryButton}"
+                            Click="ExportCsv_Click"
+                            ToolTip="导出为 Excel 可直接打开的 CSV 文件" />
+                    <Button Grid.Column="2" Content="导出 JSON" Height="32" FontSize="12"
+                            HorizontalAlignment="Stretch" Style="{StaticResource SecondaryButton}"
+                            Click="ExportJson_Click"
+                            ToolTip="导出含分类、次数和收录时间的完整备份" />
                 </Grid>
-            </Border>
+            </Grid>
         </Grid>
 
         <!-- 词条列表 -->

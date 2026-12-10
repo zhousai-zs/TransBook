@@ -78,4 +78,21 @@ public class ConfigStoreTests : IDisposable
         Assert.DoesNotContain("legacy-plain", File.ReadAllText(path));
         Assert.Equal("legacy-plain", ConfigStore.Load(path).Config.BaiduAppKey);
     }
+
+    [Fact]
+    public void Load_RecoversFromCorruptJsonInsteadOfBlockingStartup()
+    {
+        var path = CreatePath();
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(path, "{ 这不是 JSON ");
+
+        var store = ConfigStore.Load(path);
+
+        // 用默认配置继续跑，原文件已备份，损坏内容不会丢。
+        Assert.Equal("Ctrl+Q", store.Config.Hotkey);
+        var backups = Directory.GetFiles(_directory, "config.json.corrupt-*.bak");
+        Assert.Single(backups);
+        Assert.Contains("这不是 JSON", File.ReadAllText(backups[0]));
+        Assert.Equal("Ctrl+Q", ConfigStore.Load(path).Config.Hotkey);
+    }
 }
